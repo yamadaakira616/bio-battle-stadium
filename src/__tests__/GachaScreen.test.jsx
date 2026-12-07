@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import GachaScreen from '../screens/GachaScreen.jsx';
 import { FRONTIER_CARDS, STICKERS, isLegendaryConfirm, rollFrontierGacha, rollGacha } from '../data/stickers.js';
+import { getSummonTheme } from '../data/summonThemes.js';
 import { GACHA_COST } from '../utils/gameLogic.js';
 import { playGachaOpen, playGachaReveal } from '../utils/sound.js';
 
@@ -70,13 +71,74 @@ describe('召喚ガチャ', () => {
     expect(isLegendaryConfirm).not.toHaveBeenCalled();
     expect(rollGacha).not.toHaveBeenCalled();
     expect(playGachaOpen).toHaveBeenCalledTimes(1);
-    act(() => vi.advanceTimersByTime(1500));
+    const stage = container.querySelector('.gacha-discovery');
+    expect(stage.dataset.phase).toBe('charge');
+    act(() => vi.advanceTimersByTime(1000));
+    expect(stage.dataset.phase).toBe('portal');
+    expect(screen.queryByRole('heading', { name: card.name })).toBeNull();
+    act(() => vi.advanceTimersByTime(1280));
+    expect(stage.dataset.phase).toBe('reveal');
+    act(() => vi.advanceTimersByTime(920));
+    expect(stage.dataset.phase).toBe('result');
     expect(screen.getByRole('heading', { name: card.name })).toBeTruthy();
     expect(screen.getByText(card.description)).toBeTruthy();
     expect(playGachaReveal).toHaveBeenCalledWith(card.frontier);
     fireEvent.click(screen.getByRole('button', { name: 'ボスに挑む' }));
     expect(onBattle).toHaveBeenCalledWith(card);
     expect(onPull).toHaveBeenCalledTimes(1);
+  });
+
+  it('通常の仲間も5つのシリーズ別の演出を持ち、伝説には専用演出を使う', () => {
+    const regular = STICKERS.filter(card => !card.frontier && !card.legendary);
+    expect(new Set(regular.map(getSummonTheme))).toEqual(new Set(['normal', 'gyro', 'tide', 'amber', 'thunder']));
+    expect(STICKERS.filter(card => card.legendary).every(card => getSummonTheme(card) === 'legend')).toBe(true);
+  });
+
+  it('同じ演出の再生ではカードを再抽選せず、スキップで音を打ち切れる', () => {
+    const stopOpening = vi.fn();
+    playGachaOpen.mockReturnValue(stopOpening);
+    const { summon, onPull } = start();
+    summon();
+    act(() => vi.advanceTimersByTime(3200));
+    fireEvent.click(screen.getByRole('button', { name: '演出をもう一度' }));
+    expect(playGachaOpen).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole('button', { name: '演出をスキップ' }));
+    expect(stopOpening).toHaveBeenCalledTimes(2);
+    act(() => vi.advanceTimersByTime(5000));
+    expect(playGachaReveal).toHaveBeenCalledTimes(1);
+    expect(rollGacha).toHaveBeenCalledTimes(1);
+    expect(onPull).toHaveBeenCalledTimes(1);
+  });
+
+  it('伝説カードは専用の音と長さで登場する', () => {
+    const legend = STICKERS.find(card => card.legendary);
+    rollGacha.mockReturnValueOnce(legend);
+    const { summon, container } = start();
+    summon();
+    const stage = container.querySelector('.gacha-discovery');
+    expect(stage.dataset.habitat).toBe('legend');
+    expect(playGachaOpen).toHaveBeenCalledWith('legend', 2680);
+    act(() => vi.advanceTimersByTime(2679));
+    expect(stage.dataset.phase).toBe('portal');
+    act(() => vi.advanceTimersByTime(1));
+    expect(stage.dataset.phase).toBe('reveal');
+    expect(playGachaReveal).toHaveBeenCalledWith('legend');
+    act(() => vi.advanceTimersByTime(1140));
+    expect(screen.getByRole('heading', { name: legend.name })).toBe(document.activeElement);
+  });
+
+  it('開封途中で動きを減らすと結果へ直行し、残りの演出を止める', () => {
+    let changeMotion;
+    const media = { matches: false, addEventListener: (_, cb) => { changeMotion = cb; } };
+    vi.stubGlobal('matchMedia', () => media);
+    const { summon, onPull } = start();
+    summon();
+    act(() => { media.matches = true; changeMotion({ matches: true }); });
+    act(() => vi.advanceTimersByTime(5000));
+    expect(screen.getByRole('heading', { name: '雷のクワガタ騎士' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '演出をもう一度' })).toBeNull();
+    expect(playGachaReveal).not.toHaveBeenCalled();
+    expect(onPull).toHaveBeenCalledOnce();
   });
 
   it('動きを減らす設定では即時に開封し、所持済みカードのボーナスを表示する', () => {

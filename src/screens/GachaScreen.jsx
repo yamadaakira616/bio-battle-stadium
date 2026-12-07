@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Icon from '../components/Icon.jsx';
+import SummonStage from '../components/SummonStage.jsx';
+import { getSummonTheme } from '../data/summonThemes.js';
 import {
   DUPLICATE_COINS, LEGENDARY_DUPLICATE_COINS, FRONTIER_CARDS, SERIES, STICKERS,
   isLegendaryConfirm, rollFrontierGacha, rollGacha, rollGachaLegend,
@@ -16,7 +18,11 @@ const FRONTIER = {
 };
 const SERIES_LABELS = Object.fromEntries(SERIES.map(series => [series.id, series.label]));
 const OTHER_FEATURED = STICKERS.filter(card => card.featured && !card.frontier);
-const OPENING_MS = 1500;
+const TIMINGS = {
+  regular: { portal: 1000, reveal: 2280, result: 3200 },
+  legend: { portal: 1150, reveal: 2680, result: 3820 },
+};
+const PHASE_TEXT = { charge: '召喚陣、起動！', portal: 'ゲート開放！' };
 const MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
 function seriesLabel(card) {
@@ -39,33 +45,72 @@ function CardPreview({ card }) {
 export default function GachaScreen({ state, onPull, onBack, onBattle }) {
   const [pack, setPack] = useState('normal');
   const [draw, setDraw] = useState(null);
-  const [opening, setOpening] = useState(false);
+  const [phase, setPhase] = useState('idle');
+  const [reducedMotion, setReducedMotion] = useState(() => Boolean(window.matchMedia?.(MOTION_QUERY)?.matches));
   const pulling = useRef(false);
   const resultTitle = useRef(null);
+  const sceneTimers = useRef([]);
+  const stopAudio = useRef(null);
+
+  function stopScene() {
+    sceneTimers.current.forEach(timer => window.clearTimeout(timer));
+    sceneTimers.current = [];
+    stopAudio.current?.();
+    stopAudio.current = null;
+  }
+
+  function finishQuietly() {
+    stopScene();
+    setPhase('result');
+  }
+
+  useEffect(() => {
+    const media = window.matchMedia?.(MOTION_QUERY);
+    const motionChange = event => {
+      setReducedMotion(event.matches);
+      if (event.matches && pulling.current) finishQuietly();
+    };
+    const visibilityChange = () => {
+      if (document.hidden && pulling.current) finishQuietly();
+    };
+    media?.addEventListener?.('change', motionChange);
+    document.addEventListener('visibilitychange', visibilityChange);
+    return () => {
+      stopScene();
+      media?.removeEventListener?.('change', motionChange);
+      document.removeEventListener('visibilitychange', visibilityChange);
+    };
+  }, []);
 
   useLayoutEffect(() => {
     if (draw) window.scrollTo({ top: 0, behavior: 'instant' });
   }, [draw]);
 
   useEffect(() => {
-    if (!opening || !draw) return;
-    const media = window.matchMedia?.(MOTION_QUERY);
-    const finishQuietly = () => setOpening(false);
-    const onMotionChange = event => { if (event.matches) finishQuietly(); };
-    const timer = window.setTimeout(() => {
-      playGachaReveal(draw.card.frontier || (draw.card.legendary ? 'legend' : 'normal'));
-      finishQuietly();
-    }, OPENING_MS);
-    media?.addEventListener?.('change', onMotionChange);
-    return () => {
-      window.clearTimeout(timer);
-      media?.removeEventListener?.('change', onMotionChange);
-    };
-  }, [opening, draw]);
+    if (phase === 'result') resultTitle.current?.focus({ preventScroll: true });
+  }, [phase]);
 
-  useEffect(() => {
-    if (draw && !opening) resultTitle.current?.focus({ preventScroll: true });
-  }, [draw, opening]);
+  function startScene(card) {
+    stopScene();
+    const theme = getSummonTheme(card);
+    if (window.matchMedia?.(MOTION_QUERY)?.matches) {
+      setPhase('result');
+      stopAudio.current = playGachaReveal(theme);
+      return;
+    }
+    const timing = card.legendary ? TIMINGS.legend : TIMINGS.regular;
+    setPhase('charge');
+    stopAudio.current = playGachaOpen(theme, timing.reveal);
+    sceneTimers.current = [
+      window.setTimeout(() => setPhase('portal'), timing.portal),
+      window.setTimeout(() => {
+        stopAudio.current?.();
+        stopAudio.current = playGachaReveal(theme);
+        setPhase('reveal');
+      }, timing.reveal),
+      window.setTimeout(() => setPhase('result'), timing.result),
+    ];
+  }
 
   const collected = STICKERS.filter(card => (state.collection?.[card.id] || 0) > 0).length;
   const canPull = state.coins >= GACHA_COST;
@@ -77,35 +122,39 @@ export default function GachaScreen({ state, onPull, onBack, onBattle }) {
     const alreadyOwned = (state.collection?.[card.id] || 0) > 0;
     // The draw is paid for and recorded here, independently of animation timing.
     const award = onPull(card);
+    if (award === null) {
+      pulling.current = false;
+      return;
+    }
     const isNew = award?.isNew ?? !alreadyOwned;
     setDraw({
       card, isNew, count: collected + (isNew ? 1 : 0),
       bonus: award?.coinBonus ?? (card.legendary ? LEGENDARY_DUPLICATE_COINS : DUPLICATE_COINS),
     });
-    if (window.matchMedia?.(MOTION_QUERY)?.matches) {
-      playGachaReveal(card.frontier || (card.legendary ? 'legend' : 'normal'));
-    } else {
-      playGachaOpen();
-      setOpening(true);
-    }
+    startScene(card);
   }
 
   function backToLab() {
+    stopScene();
     pulling.current = false;
     setDraw(null);
+    setPhase('idle');
   }
 
   const card = draw?.card;
   const theme = FRONTIER[card?.frontier];
   const ink = theme?.color || (card?.legendary ? '#ffda87' : '#bce98b');
+  const showName = phase === 'reveal' || phase === 'result';
   const cover = pack === 'frontier' ? FRONTIER_CARDS : OTHER_FEATURED;
   return (
     <div className="gacha-upgrade" style={{ '--card-ink': ink }}>
-      <header className="gacha-upgrade-header">
-        <button type="button" onClick={onBack} aria-label="冒険基地にもどる" className="gacha-back"><Icon name="back" /></button>
-        <span>召喚ラボ</span>
-        <strong className="gacha-wallet">◈ {state.coins.toLocaleString()} コイン</strong>
-      </header>
+      {!draw && (
+        <header className="gacha-upgrade-header">
+          <button type="button" onClick={onBack} aria-label="冒険基地にもどる" className="gacha-back"><Icon name="back" /></button>
+          <span>召喚ラボ</span>
+          <strong className="gacha-wallet">◈ {state.coins.toLocaleString()} コイン</strong>
+        </header>
+      )}
 
       {!draw ? (
         <div className="gacha-idle-shell">
@@ -144,28 +193,24 @@ export default function GachaScreen({ state, onPull, onBack, onBattle }) {
           </section>
         </div>
       ) : (
-        <section className={'gacha-discovery' + (opening ? ' is-opening' : '')} data-habitat={card.frontier || (card.legendary ? 'legend' : 'normal')}>
+        <section className="gacha-discovery" data-phase={phase} data-habitat={getSummonTheme(card)}>
           <header className="gacha-discovery-heading">
-            {opening ? (
-              <>
-                <p role="status">カードを開封中…</p>
-                <button type="button" className="gacha-skip" onClick={() => setOpening(false)}>演出をスキップ</button>
-              </>
-            ) : (
+            <button type="button" onClick={onBack} aria-label="冒険基地にもどる" className="gacha-back"><Icon name="back" /></button>
+            {showName ? (
               <h2 ref={resultTitle} tabIndex={-1}>{card.name}</h2>
+            ) : (
+              <p role="status">{PHASE_TEXT[phase]}</p>
+            )}
+            {phase !== 'result' ? (
+              <button type="button" className="gacha-skip" onClick={finishQuietly}>演出をスキップ</button>
+            ) : !reducedMotion && (
+              <button type="button" className="gacha-replay" onClick={() => startScene(card)}>
+                <Icon name="refresh" size={15} />演出をもう一度
+              </button>
             )}
           </header>
-          <div className="gacha-discovery-stage">
-            <div className="gacha-traces" aria-hidden="true"><i /><i /><i /></div>
-            <div className="gacha-card-turn">
-              <div className="gacha-card-back" aria-hidden="true"><Icon name="compass" size={52} /></div>
-              <figure className="gacha-result-card" aria-hidden={opening || undefined}>
-                <img alt={card.name} src={card.imagePath} width="380" height="380" />
-                <figcaption><span>{seriesLabel(card)}</span><Icon name="cards" size={17} /></figcaption>
-              </figure>
-            </div>
-          </div>
-          {!opening && (
+          <SummonStage card={card} phase={phase} isNew={draw.isNew} seriesLabel={seriesLabel(card)} />
+          {phase === 'result' && (
             <div className="gacha-results-actions">
               {theme && <p className="gacha-move"><Icon name="spark" size={16} /> {theme.move}</p>}
               {card.description && <p className="gacha-lore">{card.description}</p>}

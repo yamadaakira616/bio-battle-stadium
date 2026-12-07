@@ -1,0 +1,78 @@
+import { getSummonTheme } from '../data/summonThemes.js';
+import '../summon-stage.css';
+
+const SCENERY = {
+  normal: 'jungle', gyro: 'jungle', tide: 'ocean', amber: 'volcano',
+  thunder: 'jungle', legend: 'volcano',
+};
+const BEAMS = Array.from({ length: 16 }, (_, i) => ({
+  '--angle': `${360 * i / 16}deg`,
+  '--reach': `${74 + (i * 11) % 27}%`,
+}));
+const MOTES = Array.from({ length: 16 }, (_, i) => ({
+  left: `${(i * 29 + 8) % 97}%`,
+  top: `${(i * 23 + 17) % 93}%`,
+  '--delay': `${(i % 7) * -0.23}s`,
+  '--drift': `${(i % 2 ? 1 : -1) * (10 + i % 6 * 4)}px`,
+}));
+
+function Seal() {
+  return (
+    <div className="summon-seal" aria-hidden="true">
+      <div className="summon-seal-rim" />
+      <div className="summon-seal-lattice"><i /><i /><i /></div>
+      <div className="summon-seal-track">
+        {Array.from({ length: 8 }, (_, i) => (
+          <i key={i} style={{ '--angle': `${i * 45}deg` }} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export default function SummonStage({ card, phase, isNew, seriesLabel }) {
+  const theme = getSummonTheme(card);
+  const scenery = `${import.meta.env.BASE_URL}assets/adventure/${SCENERY[theme]}.webp`;
+  const exposed = phase === 'reveal' || phase === 'result';
+
+  return (
+    <div className="summon-stage" data-theme={theme} data-phase={phase} data-new={isNew || undefined}>
+      <div className="summon-land" style={{ backgroundImage: `url("${scenery}")` }} aria-hidden="true" />
+      <div className="summon-light" aria-hidden="true" />
+      <div className="summon-plinth" aria-hidden="true" />
+      <Seal />
+      <div className="summon-motes" aria-hidden="true">
+        {MOTES.map((style, i) => <i key={i} style={style} />)}
+      </div>
+      <div className="summon-beams" aria-hidden="true">
+        {BEAMS.map((style, i) => <i key={i} style={style} />)}
+      </div>
+      <div className="summon-core" aria-hidden="true">
+        <div className="summon-core-glow" />
+        <div className="summon-stone"><i /><i /><i /></div>
+        <i className="summon-core-band" />
+        <i className="summon-core-band summon-core-band-cross" />
+      </div>
+      <div className="summon-card-anchor">
+        <figure className="summon-card" data-illustrated={card.featured ? 'true' : 'false'} aria-hidden={!exposed || undefined}>
+          <div className="summon-card-picture">
+            <img src={card.imagePath} alt={exposed ? card.name : ''} width="400" height="400" />
+          </div>
+          <figcaption>
+            <span className="summon-card-seal" aria-hidden="true">✦</span>
+            <span>{seriesLabel}</span>
+          </figcaption>
+        </figure>
+      </div>
+      {phase === 'reveal' && (
+        <div className="summon-cut" aria-hidden="true">
+          <div className="summon-cut-strip">
+            <img src={card.imagePath} alt="" />
+            {card.legendary && <b>伝説降臨</b>}
+          </div>
+        </div>
+      )}
+      <div className="summon-optics" aria-hidden="true"><i /><i /><i /><i /></div>
+    </div>
+  );
+}

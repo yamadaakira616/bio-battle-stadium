@@ -1,5 +1,9 @@
 let soundEnabled = false;
-export function setSoundEnabled(value) { soundEnabled = !!value; }
+let stopGachaSound = null;
+export function setSoundEnabled(value) {
+  soundEnabled = !!value;
+  if (!soundEnabled) stopGachaSound?.();
+}
 let ctx = null;
 function getCtx() {
   if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -49,18 +53,138 @@ export function playCoinGet() {
 }
 
 // ===== ガチャ音 =====
-const DISCOVERY_NOTES = {
-  normal: [392, 523, 659], legend: [392, 587, 784],
-  gyro: [440, 554, 660], tide: [587, 494, 659],
-  amber: [330, 440, 554], thunder: [494, 740, 988],
+// Each melody has its own rhythm and attack, from the shark's sliding bubbles
+// to the mole's lingering crystal overtones. Frequencies are in hertz.
+const GACHA_MOTIFS = {
+  normal:  { wave: 'triangle', notes: [392, 494, 587, 784],        beats: [0, .12, .25, .43],          slide: 1,    tail: .46 },
+  gyro:    { wave: 'triangle', notes: [330, 494, 415, 622, 830],   beats: [0, .14, .23, .32, .46],     slide: .96,  tail: .39 },
+  tide:    { wave: 'sine',     notes: [392, 587, 523, 784],        beats: [0, .16, .34, .54],          slide: .62,  tail: .52 },
+  amber:   { wave: 'sine',     notes: [370, 554, 740, 932],        beats: [0, .19, .39, .65],          slide: 1,    tail: .84 },
+  thunder: { wave: 'triangle', notes: [440, 660, 440, 880, 1109],  beats: [0, .075, .14, .27, .39],    slide: 1.38, tail: .34 },
+  legend:  { wave: 'triangle', notes: [392, 494, 587, 784, 988, 1175], beats: [0, .12, .24, .42, .59, .8], slide: 1, tail: .82 },
 };
-export function playGachaOpen() {
-  tone(311, 'triangle', 0.08, 0, 0.1);
-  tone(466, 'sine', 0.08, 0.07, 0.14);
+
+let windBuffer;
+function getWindBuffer(context) {
+  if (windBuffer) return windBuffer;
+  windBuffer = context.createBuffer(1, context.sampleRate, context.sampleRate);
+  const data = windBuffer.getChannelData(0);
+  // A fixed waveform keeps the audio independent of the card draw's RNG.
+  let seed = 731;
+  for (let i = 0; i < data.length; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    data[i] = seed / 2147483648 - 1;
+  }
+  return windBuffer;
 }
-export function playGachaReveal(theme) {
-  const notes = DISCOVERY_NOTES[theme] || DISCOVERY_NOTES.normal;
-  notes.forEach((hz, index) => tone(hz, 'sine', 0.12, index * 0.085, 0.21));
+
+function playGachaScore(compose) {
+  stopGachaSound?.();
+  if (!soundEnabled) return () => {};
+  let stop;
+  try {
+    const context = getCtx();
+    if (context.state === 'suspended') context.resume().catch(() => {});
+    const origin = context.currentTime;
+    const bus = context.createGain();
+    bus.connect(context.destination);
+    const voices = new Set();
+    let stopped = false;
+    stop = () => {
+      if (stopped) return;
+      stopped = true;
+      if (stopGachaSound === stop) stopGachaSound = null;
+      const now = context.currentTime;
+      bus.gain.setTargetAtTime(0, now, .005);
+      voices.forEach(source => source.stop(now + .025));
+    };
+    stopGachaSound = stop;
+
+    function voice(source, output, when, duration, gain, attack) {
+      const envelope = context.createGain();
+      const start = origin + when;
+      const end = start + duration;
+      envelope.gain.setValueAtTime(.0001, start);
+      envelope.gain.exponentialRampToValueAtTime(gain, start + attack);
+      envelope.gain.exponentialRampToValueAtTime(.0001, end);
+      output.connect(envelope);
+      envelope.connect(bus);
+      voices.add(source);
+      source.onended = () => {
+        source.disconnect();
+        if (output !== source) output.disconnect();
+        envelope.disconnect();
+        voices.delete(source);
+        if (!voices.size) {
+          bus.disconnect();
+          if (stopGachaSound === stop) stopGachaSound = null;
+        }
+      };
+      source.start(start);
+      source.stop(end);
+    }
+
+    function note(when, duration, wave, from, to, gain, attack = .012) {
+      const oscillator = context.createOscillator();
+      oscillator.type = wave;
+      oscillator.frequency.setValueAtTime(from, origin + when);
+      oscillator.frequency.exponentialRampToValueAtTime(to, origin + when + duration * .7);
+      voice(oscillator, oscillator, when, duration, gain, attack);
+    }
+
+    function wind(when, duration, from, to, gain, attack) {
+      const source = context.createBufferSource();
+      source.buffer = getWindBuffer(context);
+      source.loop = true;
+      const filter = context.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.Q.value = .8;
+      filter.frequency.setValueAtTime(from, origin + when);
+      filter.frequency.exponentialRampToValueAtTime(to, origin + when + duration);
+      source.connect(filter);
+      voice(source, filter, when, duration, gain, attack);
+    }
+
+    compose(note, wind);
+  } catch {
+    stop?.();
+  }
+  return stop || (() => {});
+}
+
+export function playGachaOpen(theme = 'normal', durationMs = 3000) {
+  const span = durationMs / 1000;
+  const root = GACHA_MOTIFS[theme]?.notes[0] || GACHA_MOTIFS.normal.notes[0];
+  return playGachaScore((note, wind) => {
+    // Charge, open the gate, then leave a short breath before the impact.
+    note(0, span * .47, 'sine', root / 6, root / 3, .22, span * .30);
+    [0, .12, .23, .32, .39].forEach((beat, i) => {
+      note(beat * span, .19, 'triangle', root * (1 + i / 4), root, .095);
+    });
+    wind(span * .12, span * .39, 260, 3100, .22, span * .31);
+    note(span * .48, .3, 'sine', 156, 50, .24);
+    wind(span * .48, span * .36, 2550, 580, .20, .04);
+    [1, 1.5, 2].forEach((ratio, i) => {
+      note(span * (.69 + i * .045), span * .16, 'sine', root * ratio, root * ratio, .095, .045);
+    });
+  });
+}
+
+export function playGachaReveal(theme = 'normal') {
+  const { wave, notes, beats, slide, tail } = GACHA_MOTIFS[theme] || GACHA_MOTIFS.normal;
+  return playGachaScore((note, wind) => {
+    note(0, .30, 'sine', 155, 52, .27);
+    wind(0, .24, 2500, 710, .18, .018);
+    notes.forEach((hz, index) => {
+      const t = .045 + beats[index];
+      const len = index === notes.length - 1 ? tail : .24;
+      note(t, len, wave, hz * slide, hz, .18);
+      note(t + .026, len * .85, 'sine', hz * 2, hz * 2, .043);
+    });
+    if (theme === 'legend') {
+      [196, 294, 392].forEach(hz => note(.70, .98, 'triangle', hz, hz, .083, .12));
+    }
+  });
 }
 
 // ===== バトル音 =====
