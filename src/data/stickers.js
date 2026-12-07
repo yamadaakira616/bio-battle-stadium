@@ -44,10 +44,6 @@ export const FRONTIER_CARDS = [
   },
 ];
 
-export function rollFrontierGacha() {
-  return FRONTIER_CARDS[Math.floor(Math.random() * FRONTIER_CARDS.length)];
-}
-
 export const STICKERS = [
   // ===== 生物 (32枚) =====
   { id:'bio-migratory-locust',            name:'Migratory Locust',                series:'bio',    imagePath:B+'assets/gacha/bio/migratory-locust.png' },
@@ -301,44 +297,61 @@ export const STICKERS = [
   ...FRONTIER_CARDS,
 ];
 
-// 通常ガチャ（全体1%でLegendary、0.5%でLegendary確定演出つき）
+const LEGEND_CONFIRM_CHANCE = 0.005;
+const LEGEND_CHANCE_AFTER_CONFIRM_MISS = 0.01;
+
+// ピックアップは各シリーズ内で、新4体のくじを3枚、ほかのカードを2枚にする。
+const seriesPools = new Map([...SERIES, ...LEGENDARY_SERIES].map(({ id }) => {
+  const normal = STICKERS.filter(card => card.series === id);
+  const frontier = normal.some(card => card.frontier)
+    ? normal.flatMap(card => card.frontier ? [card, card, card] : [card, card])
+    : normal;
+  return [id, { normal, frontier }];
+}));
+
+function getFrontierChance(pack) {
+  const nonLegendChance = (1 - LEGEND_CONFIRM_CHANCE) * (1 - LEGEND_CHANCE_AFTER_CONFIRM_MISS);
+  return nonLegendChance * SERIES.reduce((sum, { id, rate }) => {
+    const pool = seriesPools.get(id)[pack];
+    return sum + rate / 100 * pool.filter(card => card.frontier).length / pool.length;
+  }, 0);
+}
+
+// 両パックとも、実際に抽選するくじから新4体の合計出現率を算出する。
+export const FRONTIER_CHANCES = {
+  normal: getFrontierChance('normal'),
+  frontier: getFrontierChance('frontier'),
+};
+
+function drawFromSeries(series, pack) {
+  let ticket = Math.random() * 100;
+  for (const { id, rate } of series) {
+    if (ticket < rate) {
+      const pool = seriesPools.get(id)[pack];
+      return pool[Math.floor(Math.random() * pool.length)];
+    }
+    ticket -= rate;
+  }
+  throw new Error('シリーズの抽選割合は合計100%にしてください');
+}
+
+function rollAfterConfirmMiss(pack) {
+  if (Math.random() < LEGEND_CHANCE_AFTER_CONFIRM_MISS) return rollGachaLegend();
+  return drawFromSeries(SERIES, pack);
+}
+
 export function rollGacha() {
-  const rand = Math.random() * 100;
-  // Legendary判定: 1%
-  if (rand < 1.0) {
-    return rollLegendary();
-  }
-  // 通常シリーズ
-  const rand2 = Math.random() * 100;
-  let cumulative = 0;
-  let selectedSeries = 'bio';
-  for (const s of SERIES) {
-    cumulative += s.rate;
-    if (rand2 < cumulative) { selectedSeries = s.id; break; }
-  }
-  const pool = STICKERS.filter(s => s.series === selectedSeries);
-  return pool[Math.floor(Math.random() * pool.length)];
+  return rollAfterConfirmMiss('normal');
 }
 
-// Legendary内のシリーズ重み付き抽選
-function rollLegendary() {
-  const rand = Math.random() * 100;
-  let cumulative = 0;
-  let selectedSeries = 'legendary-bio';
-  for (const s of LEGENDARY_SERIES) {
-    cumulative += s.rate;
-    if (rand < cumulative) { selectedSeries = s.id; break; }
-  }
-  const pool = STICKERS.filter(s => s.series === selectedSeries);
-  return pool[Math.floor(Math.random() * pool.length)];
+export function rollFrontierGacha() {
+  return isLegendaryConfirm() ? rollGachaLegend() : rollAfterConfirmMiss('frontier');
 }
 
-// LEGEND確定（0.5%確定演出用）：Legendaryから引く
 export function rollGachaLegend() {
-  return rollLegendary();
+  return drawFromSeries(LEGENDARY_SERIES, 'normal');
 }
 
-// 確定演出が出るかどうかの判定（0.5%）
 export function isLegendaryConfirm() {
-  return Math.random() < 0.005;
+  return Math.random() < LEGEND_CONFIRM_CHANCE;
 }

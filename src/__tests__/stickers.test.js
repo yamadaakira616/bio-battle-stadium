@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { STICKERS, SERIES, rollGacha, FRONTIER_CARDS, rollFrontierGacha } from '../data/stickers.js';
+import { STICKERS, SERIES, rollGacha, FRONTIER_CARDS, FRONTIER_CHANCES, rollFrontierGacha } from '../data/stickers.js';
 
 describe('STICKERS', () => {
   it('新しい4体を含む212種類のシールがある', () => {
@@ -49,37 +49,63 @@ describe('STICKERS', () => {
 });
 
 describe('rollGacha', () => {
-  it('新モンスターパックの4つの等確率枠が図鑑と同じカードを返す', () => {
+  it('両パックの新4体の合計確率は通常と同じシリーズ比に基づく', () => {
+    const nonLegend = 0.995 * 0.99;
+    const normal = nonLegend * (0.58 * 2 / 58 + 0.10 * 2 / 38);
+    const pickup = nonLegend * (0.58 * 3 / 59 + 0.10 * 3 / 39);
+    expect(FRONTIER_CHANCES.normal).toBeCloseTo(normal, 12);
+    expect(FRONTIER_CHANCES.frontier).toBeCloseTo(pickup, 12);
+    expect(pickup).toBeGreaterThan(normal);
+    expect(pickup).toBeLessThan(1.5 * normal);
     expect(FRONTIER_CARDS).toHaveLength(4);
+  });
+
+  it.each(['normal', 'frontier'])('%sの全シリーズ・全カードが予定のくじ数で出る', pack => {
     const rng = vi.spyOn(Math, 'random');
     try {
-      FRONTIER_CARDS.forEach((card, i) => {
-        expect(STICKERS).toContain(card);
-        for (const offset of [0, 0.999999]) {
-          rng.mockReturnValue((i + offset) / 4);
-          expect(rollFrontierGacha()).toBe(card);
+      let lower = 0;
+      for (const { id, rate } of SERIES) {
+        const pool = STICKERS.filter(card => card.series === id);
+        const weighted = pack === 'frontier' && pool.some(card => card.frontier);
+        const expected = new Map(pool.map(card => [card.id, weighted ? (card.frontier ? 3 : 2) : 1]));
+        const tickets = [...expected.values()].reduce((a, b) => a + b, 0);
+        const actual = new Map();
+        for (let i = 0; i < tickets; i++) {
+          if (pack === 'frontier') rng.mockReturnValueOnce(0.005);
+          rng.mockReturnValueOnce(0.01)
+            .mockReturnValueOnce((lower + rate / 2) / 100)
+            .mockReturnValueOnce((i + 0.5) / tickets);
+          const card = pack === 'frontier' ? rollFrontierGacha() : rollGacha();
+          actual.set(card.id, (actual.get(card.id) || 0) + 1);
         }
-      });
+        expect(actual).toEqual(expected);
+        lower += rate;
+      }
     } finally {
       rng.mockRestore();
     }
   });
 
-  it('返り値はSTICKERSのいずれかである', () => {
-    const result = rollGacha();
-    expect(STICKERS).toContainEqual(result);
-  });
-
-  it('1000回試行して通常5シリーズがすべて出る', () => {
-    const seen = new Set();
-    for (let i = 0; i < 1000; i++) seen.add(rollGacha().series);
-    // 通常シリーズ（bio/arms/armbio/corps/catsle）はすべて出る
-    expect(seen.has('bio')).toBe(true);
-    expect(seen.has('arms')).toBe(true);
-    expect(seen.has('armbio')).toBe(true);
-    expect(seen.has('corps')).toBe(true);
-    expect(seen.has('catsle')).toBe(true);
-    // Legendary（1%）も含め、合計6種以上のシリーズが出る
-    expect(seen.size).toBeGreaterThanOrEqual(6);
+  it('ピックアップも0.5%の確定枠と残りの1%枠で既存の伝説カードを引ける', () => {
+    const rng = vi.spyOn(Math, 'random');
+    const legendSeries = [
+      ['legendary-bio', 0.10], ['legendary-arms', 0.40], ['legendary-armbio', 0.70],
+      ['legendary-corps', 0.85], ['legendary-catsle', 0.95],
+    ];
+    try {
+      for (const [id, seriesPick] of legendSeries) {
+        const cards = STICKERS.filter(card => card.series === id);
+        cards.forEach((card, i) => {
+          const cardPick = (i + 0.5) / cards.length;
+          rng.mockReturnValueOnce(0.004999).mockReturnValueOnce(seriesPick).mockReturnValueOnce(cardPick);
+          expect(rollFrontierGacha()).toBe(card);
+          rng.mockReturnValueOnce(0.005).mockReturnValueOnce(0.009999)
+            .mockReturnValueOnce(seriesPick).mockReturnValueOnce(cardPick);
+          expect(rollFrontierGacha()).toBe(card);
+        });
+      }
+    } finally {
+      rng.mockRestore();
+    }
   });
 });

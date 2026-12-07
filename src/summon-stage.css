@@ -21,6 +21,7 @@
   box-shadow: inset 0 0 30px #0009, 0 12px 32px #07100e65;
   perspective: 1000px;
 }
+.summon-stage[data-theme="sealed"] { --flare: #83e7d8; --edge: #f2e1b0; --jewel: #156e79; --atmosphere: #14333e; }
 .summon-stage[data-theme="gyro"] { --flare: #6effba; --edge: #f8c67e; --jewel: #167560; --atmosphere: #124838; }
 .summon-stage[data-theme="tide"] { --flare: #73efff; --edge: #a5beff; --jewel: #165eb8; --atmosphere: #083455; }
 .summon-stage[data-theme="amber"] { --flare: #ffbf56; --edge: #fff3a0; --jewel: #a14e12; --atmosphere: #492a16; }
@@ -190,7 +191,6 @@
 .summon-optics i:nth-child(3) { bottom: 0; right: 0; border-width: 0 2px 2px 0; }
 .summon-optics i:nth-child(4) { bottom: 0; left: 0; border-width: 0 0 2px 2px; }
 
-.summon-stage[data-phase="charge"] .summon-card-anchor { visibility: hidden; }
 .summon-stage[data-phase="charge"] .summon-land { animation: summon-approach 1.2s ease-out both; }
 .summon-stage[data-phase="charge"] .summon-core { animation: summon-gather 1.15s cubic-bezier(.2,.7,.24,1) both; }
 .summon-stage[data-phase="charge"] .summon-seal { animation: summon-seal-rise 1s cubic-bezier(.16,.78,.23,1) both; }
@@ -200,10 +200,31 @@
 .summon-stage[data-phase="portal"] .summon-core { animation: summon-core-open .45s ease-out both; }
 .summon-stage[data-phase="portal"] .summon-seal { animation: summon-gate 1.38s cubic-bezier(.16,.64,.3,1) both; }
 .summon-stage[data-phase="portal"] .summon-beams { animation: summon-inflow 1.2s ease-out both; }
-.summon-stage[data-phase="portal"] .summon-card {
-  animation: summon-shadow 1.25s cubic-bezier(.18,.67,.26,1) both;
+.summon-card-back {
+  position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: .87;
+  border: 3px double #b6e5d8; border-radius: 13px; overflow: hidden;
+  background:
+    radial-gradient(ellipse at center, transparent 23%, #03202775 70%),
+    repeating-linear-gradient(48deg, transparent 0 11px, #74c6be35 12px 13px, transparent 14px 24px),
+    repeating-linear-gradient(-48deg, transparent 0 11px, #74c6be35 12px 13px, transparent 14px 24px),
+    linear-gradient(140deg, #246b70, #103d45 38%, #081e31 70%, #215754);
+  box-shadow: 0 10px 24px #031016aa, 0 0 17px #72dbcea8;
+  animation: summon-sealed-back 1.35s cubic-bezier(.18,.67,.26,1) both;
 }
-.summon-stage[data-phase="portal"] .summon-card figcaption { visibility: hidden; }
+.summon-card-back::before {
+  content: ""; position: absolute; inset: 6%; border-radius: 7px; border: 1px solid #becec1;
+  outline: 1px solid #95b4a485; outline-offset: 4px;
+}
+.summon-card-back::after {
+  content: ""; position: absolute; width: 48%; aspect-ratio: 1;
+  border: 1px solid #a3bbac; transform: rotate(45deg);
+  box-shadow: 0 0 0 4px #10454a, 0 0 0 5px #95b4a485;
+}
+.summon-card-back svg {
+  width: 40%; height: auto; position: relative; z-index: 1;
+  color: #eeddb5; stroke-width: 1.1; background: #10434b; border-radius: 50%;
+  box-shadow: 0 0 0 2px #0c3038, 0 0 0 3px #c7bf9f;
+}
 .summon-stage:is([data-phase="reveal"], [data-phase="result"]) .summon-core { visibility: hidden; }
 .summon-stage[data-phase="reveal"] .summon-land { animation: summon-camera-hit .8s ease-out both; }
 .summon-stage[data-phase="reveal"] .summon-seal { animation: summon-gate-blast .92s ease-out both; }
@@ -257,10 +278,11 @@
   45% { opacity: .6; }
   to { opacity: .2; transform: scale(.64) rotate(0); }
 }
-@keyframes summon-shadow {
-  0%,12% { opacity: 0; transform: rotateY(-73deg) rotate(-11deg) scale(.54); filter: grayscale(1) brightness(.16); }
-  68% { opacity: 1; transform: rotateY(-12deg) rotate(-6deg) scale(.85); filter: grayscale(.8) contrast(1.45) brightness(.37); }
-  100% { opacity: 1; transform: rotateY(-7deg) rotate(-3deg) scale(.9); filter: grayscale(.65) contrast(1.25) brightness(.62); }
+@keyframes summon-sealed-back {
+  0% { opacity: 0; transform: translateY(12%) rotateY(-78deg) rotate(-10deg) scale(.56); }
+  25% { opacity: 1; }
+  68% { transform: rotateY(8deg) rotate(3deg) scale(.94); }
+  100% { transform: rotateY(-8deg) rotate(-3deg) scale(.98); }
 }
 @keyframes summon-camera-hit {
   from { transform: scale(1.16); }
@@ -360,10 +382,9 @@
   color: var(--flare); pointer-events: none;
 }
 .summon-rank-field i { display: block; position: absolute; }
-.summon-stage[data-phase="charge"] .summon-rank-field i {
-  animation: var(--rank-motion) 1.12s cubic-bezier(.18,.72,.22,1) both;
+.summon-stage[data-phase="reveal"] .summon-rank-field i {
+  animation: var(--rank-motion) .68s cubic-bezier(.18,.72,.22,1) both;
 }
-.summon-stage[data-phase="portal"] .summon-rank-field { animation: summon-rank-draw 1.13s ease-out both; }
 .summon-stage[data-phase="reveal"] .summon-rank-field { animation: summon-rank-open .85s ease-out both; }
 
 /* A ring of silver travels out from the sealed core. */
@@ -438,9 +459,6 @@
 .summon-rank-field[data-effect="prism"] i:nth-child(2) { --tilt: 36deg; inset: 17% -4%; padding: 4px; }
 .summon-rank-field[data-effect="prism"] i:nth-child(3) { --tilt: -5deg; inset: 3% 4%; padding: 3px; }
 
-@keyframes summon-rank-draw {
-  0%, 100% { transform: none; } 55% { transform: scale(.89); }
-}
 @keyframes summon-rank-open {
   from { transform: scale(.88); } 42% { transform: scale(1.065); } to { transform: none; }
 }

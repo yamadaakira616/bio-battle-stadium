@@ -54,12 +54,14 @@ describe('召喚ガチャ', () => {
     expect(guide.querySelector(`[data-rarity="${rarity.id}"] .rarity-label`).textContent).toBe(rarity.label);
     summon();
     const stage = container.querySelector('.summon-stage');
-    expect(stage.dataset.rarity).toBe(rarity.id);
-    expect(stage.querySelector('.rarity-stars').textContent).toBe('★'.repeat(rarity.stars));
+    expect(stage.dataset.rarity).toBeUndefined();
+    expect(stage.querySelector('.rarity-stars, img')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '演出をスキップ' }));
     expect(stage.dataset.phase).toBe('result');
+    expect(stage.dataset.rarity).toBe(rarity.id);
+    expect(stage.querySelector('.rarity-stars').textContent).toBe('★'.repeat(rarity.stars));
     expect(stage.querySelector('.rarity-label').textContent).toBe(rarity.label);
-    expect(playGachaOpen).toHaveBeenCalledWith(getSummonTheme(card), expect.any(Number), rarity.stars);
+    expect(playGachaOpen).toHaveBeenCalledWith(3150);
   });
 
   it('通常パックは従来の抽選で、演出を飛ばしても二重確定しない', () => {
@@ -78,14 +80,14 @@ describe('召喚ガチャ', () => {
     expect(onPull).toHaveBeenCalledTimes(1);
   });
 
-  it.each(FRONTIER_CARDS)('新4体パックの $name を開封してボスに挑める', card => {
+  it.each(FRONTIER_CARDS)('新4体ピックアップの $name を開封してボスに挑める', card => {
     const onBattle = vi.fn();
     rollFrontierGacha.mockReturnValueOnce(card);
     const { onPull, summon, container } = start({ onBattle });
-    fireEvent.click(screen.getByLabelText('新4体パック'));
-    expect(screen.getByText(/どのカードも出る確率は25%/)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('新4体ピックアップ'));
+    expect(screen.getByText(/約3.66%（通常は約2.49%）/)).toBeTruthy();
     summon();
-    expect(container.querySelector('.gacha-discovery').dataset.habitat).toBe(card.frontier);
+    expect(container.querySelector('.gacha-discovery').dataset.habitat).toBeUndefined();
     expect(onPull).toHaveBeenCalledWith(card);
     expect(isLegendaryConfirm).not.toHaveBeenCalled();
     expect(rollGacha).not.toHaveBeenCalled();
@@ -95,9 +97,10 @@ describe('召喚ガチャ', () => {
     act(() => vi.advanceTimersByTime(1000));
     expect(stage.dataset.phase).toBe('portal');
     expect(screen.queryByRole('heading', { name: card.name })).toBeNull();
-    act(() => vi.advanceTimersByTime(1280));
+    act(() => vi.advanceTimersByTime(2150));
     expect(stage.dataset.phase).toBe('reveal');
-    act(() => vi.advanceTimersByTime(920));
+    expect(stage.dataset.habitat).toBe(card.frontier);
+    act(() => vi.advanceTimersByTime(800));
     expect(stage.dataset.phase).toBe('result');
     expect(screen.getByRole('heading', { name: card.name })).toBeTruthy();
     expect(screen.getByText(card.description)).toBeTruthy();
@@ -119,7 +122,7 @@ describe('召喚ガチャ', () => {
     const { summon, onPull } = start();
     summon();
     act(() => vi.advanceTimersByTime(3200));
-    fireEvent.click(screen.getByRole('button', { name: '演出をもう一度' }));
+    fireEvent.click(screen.getByRole('button', { name: '演出をもう一度（無料）' }));
     expect(playGachaOpen).toHaveBeenCalledTimes(2);
     fireEvent.click(screen.getByRole('button', { name: '演出をスキップ' }));
     expect(stopOpening).toHaveBeenCalledTimes(2);
@@ -129,18 +132,22 @@ describe('召喚ガチャ', () => {
     expect(onPull).toHaveBeenCalledTimes(1);
   });
 
-  it('伝説カードは専用の音と長さで登場する', () => {
+  it('伝説も共通の音と長さで封印され、開封の瞬間に専用音が鳴る', () => {
     const legend = STICKERS.find(card => card.legendary);
     rollGacha.mockReturnValueOnce(legend);
     const { summon, container } = start();
     summon();
     const stage = container.querySelector('.gacha-discovery');
-    expect(stage.dataset.habitat).toBe('legend');
-    expect(playGachaOpen).toHaveBeenCalledWith('legend', 2680, 6);
-    act(() => vi.advanceTimersByTime(2679));
+    expect(stage.dataset.habitat).toBeUndefined();
+    expect(playGachaOpen).toHaveBeenCalledWith(3150);
+    act(() => vi.advanceTimersByTime(3149));
+    expect(stage.querySelector('img, .rarity-badge')).toBeNull();
+    expect(stage.textContent).not.toContain(legend.name);
+    expect(playGachaReveal).not.toHaveBeenCalled();
     expect(stage.dataset.phase).toBe('portal');
     act(() => vi.advanceTimersByTime(1));
     expect(stage.dataset.phase).toBe('reveal');
+    expect(stage.dataset.habitat).toBe('legend');
     expect(playGachaReveal).toHaveBeenCalledWith('legend', 6);
     act(() => vi.advanceTimersByTime(1140));
     expect(screen.getByRole('heading', { name: legend.name })).toBe(document.activeElement);
@@ -155,7 +162,7 @@ describe('召喚ガチャ', () => {
     act(() => { media.matches = true; changeMotion({ matches: true }); });
     act(() => vi.advanceTimersByTime(5000));
     expect(screen.getByRole('heading', { name: '雷のクワガタ騎士' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: '演出をもう一度' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '演出をもう一度（無料）' })).toBeNull();
     expect(playGachaReveal).not.toHaveBeenCalled();
     expect(onPull).toHaveBeenCalledOnce();
   });
@@ -170,6 +177,38 @@ describe('召喚ガチャ', () => {
     expect(playGachaReveal).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: '召喚ラボにもどる' }));
     expect(onPull).toHaveBeenCalledTimes(1);
+  });
+
+  it('開封直後に同じパックをもう一度引けて、前回のタイマーが次の封印を解かない', () => {
+    const { onPull, summon, container, rerender } = start({ coins: 200 });
+    fireEvent.click(screen.getByLabelText('新4体ピックアップ'));
+    summon();
+    act(() => vi.advanceTimersByTime(3150));
+    fireEvent.click(screen.getByRole('button', { name: /もう一度引く.*100/ }));
+    expect(rollFrontierGacha).toHaveBeenCalledTimes(2);
+    expect(rollGacha).not.toHaveBeenCalled();
+    expect(onPull).toHaveBeenCalledTimes(2);
+    act(() => vi.advanceTimersByTime(800));
+    expect(container.querySelector('.summon-stage').dataset.phase).toBe('charge');
+    expect(container.querySelector('.summon-stage img')).toBeNull();
+    rerender(<GachaScreen state={{ coins: 0, collection: {} }} onPull={onPull} />);
+    fireEvent.click(screen.getByRole('button', { name: '演出をスキップ' }));
+    const again = screen.getByRole('button', { name: /もう一度引く/ });
+    expect(again.disabled).toBe(true);
+    fireEvent.click(again);
+    expect(onPull).toHaveBeenCalledTimes(2);
+    expect(screen.getByText(/あと 100 コイン/)).toBeTruthy();
+  });
+
+  it('動きを減らした設定でも有料ボタンのダブルクリックは1回分になる', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    const { summon, onPull } = start({ coins: 500 });
+    summon();
+    const again = screen.getByRole('button', { name: /もう一度引く/ });
+    fireEvent.click(again, { detail: 1 });
+    fireEvent.click(again, { detail: 2 });
+    expect(onPull).toHaveBeenCalledTimes(2);
+    expect(rollGacha).toHaveBeenCalledTimes(2);
   });
 
   it('コイン不足では引けず、演出も開始しない', () => {

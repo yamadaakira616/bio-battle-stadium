@@ -69,7 +69,7 @@ export default function AdventureShell({
           <p>1日5問から、冒険をはじめよう。</p>
         </div>
         <div className="sidebar-version">
-          <span className="live-dot" /> ADVENTURE UPDATE <b>2.4.2</b>
+          <span className="live-dot" /> ADVENTURE UPDATE <b>2.4.3</b>
         </div>
       </aside>
       <div className="base-body">
@@ -80,10 +80,10 @@ export default function AdventureShell({
             <strong>{current}</strong>
           </div>
           <div className="header-resources">
-            <span className="coin-pill">
+            {screen !== "GACHA" && <span className="coin-pill">
               <span>◈</span> {state.coins.toLocaleString()}
               <small>コイン</small>
-            </span>
+            </span>}
             <button
               className="sound-button"
               onClick={onSound}

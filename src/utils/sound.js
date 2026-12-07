@@ -64,8 +64,7 @@ const GACHA_MOTIFS = {
   legend:  { wave: 'triangle', notes: [392, 494, 587, 784, 988, 1175], beats: [0, .12, .24, .42, .59, .8], slide: 1, tail: .82 },
 };
 
-// Each star adds a distinct attack. Reprise the same rhythm at the reveal,
-// in a higher register, before the creature plays its own melody.
+// At the reveal, each star adds a note before the creature plays its own melody.
 const RARITY_PHRASES = {
   1: { wave: 'sine',     steps: [[0, 0]] },
   2: { wave: 'triangle', steps: [[0, 0], [.22, 7]] },
@@ -177,20 +176,15 @@ function playGachaScore(compose) {
   return stop || (() => {});
 }
 
-export function playGachaOpen(theme = 'normal', durationMs = 3000, stars) {
+export function playGachaOpen(durationMs = 3150) {
   const span = durationMs / 1000;
-  const root = GACHA_MOTIFS[theme]?.notes[0] || GACHA_MOTIFS.normal.notes[0];
-  const phrase = RARITY_PHRASES[stars];
+  const root = GACHA_MOTIFS.normal.notes[0];
   return playGachaScore((note, wind) => {
     // Charge, open the gate, then leave a short breath before the impact.
     note(0, span * .47, 'sine', root / 6, root / 3, .22, span * .30);
-    if (phrase) {
-      playRarityPhrase(note, phrase, root);
-    } else {
-      [0, .12, .23, .32, .39].forEach((beat, i) => {
-        note(beat * span, .19, 'triangle', root * (1 + i / 4), root, .095);
-      });
-    }
+    [0, .12, .23, .32, .39].forEach((beat, i) => {
+      note(beat * span, .19, 'triangle', root * (1 + i / 4), root, .095);
+    });
     wind(span * .12, span * .39, 260, 3100, .22, span * .31);
     note(span * .48, .3, 'sine', 156, 50, .24);
     wind(span * .48, span * .36, 2550, 580, .20, .04);

@@ -5,7 +5,7 @@ import { CARD_RARITIES, getCardRarity } from '../data/cardRarity.js';
 import SummonStage from '../components/SummonStage.jsx';
 import { getSummonTheme } from '../data/summonThemes.js';
 import {
-  DUPLICATE_COINS, LEGENDARY_DUPLICATE_COINS, FRONTIER_CARDS, SERIES, STICKERS,
+  DUPLICATE_COINS, LEGENDARY_DUPLICATE_COINS, FRONTIER_CARDS, FRONTIER_CHANCES, SERIES, STICKERS,
   isLegendaryConfirm, rollFrontierGacha, rollGacha, rollGachaLegend,
 } from '../data/stickers.js';
 import { GACHA_COST } from '../utils/gameLogic.js';
@@ -20,11 +20,10 @@ const FRONTIER = {
 };
 const SERIES_LABELS = Object.fromEntries(SERIES.map(series => [series.id, series.label]));
 const OTHER_FEATURED = STICKERS.filter(card => card.featured && !card.frontier);
-const TIMINGS = {
-  regular: { portal: 1000, reveal: 2280, result: 3200 },
-  legend: { portal: 1150, reveal: 2680, result: 3820 },
-};
-const PHASE_TEXT = { charge: '召喚陣、起動！', portal: 'ゲート開放！' };
+const PACK_LABELS = { normal: '通常パック', frontier: '新4体ピックアップ' };
+const percent = new Intl.NumberFormat('ja-JP', { style: 'percent', maximumFractionDigits: 2 });
+const TIMING = { portal: 1000, reveal: 3150, result: 3950 };
+const PHASE_TEXT = { charge: '召喚陣、起動！', portal: '封印を解いています…' };
 const MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
 function seriesLabel(card) {
@@ -52,6 +51,7 @@ export default function GachaScreen({ state, onPull, onBack, onBattle }) {
   const [reducedMotion, setReducedMotion] = useState(() => Boolean(window.matchMedia?.(MOTION_QUERY)?.matches));
   const pulling = useRef(false);
   const resultTitle = useRef(null);
+  const revealed = phase === 'reveal' || phase === 'result';
   const sceneTimers = useRef([]);
   const stopAudio = useRef(null);
 
@@ -71,10 +71,10 @@ export default function GachaScreen({ state, onPull, onBack, onBattle }) {
     const media = window.matchMedia?.(MOTION_QUERY);
     const motionChange = event => {
       setReducedMotion(event.matches);
-      if (event.matches && pulling.current) finishQuietly();
+      if (event.matches && (sceneTimers.current.length || stopAudio.current)) finishQuietly();
     };
     const visibilityChange = () => {
-      if (document.hidden && pulling.current) finishQuietly();
+      if (document.hidden && (sceneTimers.current.length || stopAudio.current)) finishQuietly();
     };
     media?.addEventListener?.('change', motionChange);
     document.addEventListener('visibilitychange', visibilityChange);
@@ -89,9 +89,12 @@ export default function GachaScreen({ state, onPull, onBack, onBattle }) {
     if (draw) window.scrollTo({ top: 0, behavior: 'instant' });
   }, [draw]);
 
-  useEffect(() => {
-    if (phase === 'result') resultTitle.current?.focus({ preventScroll: true });
-  }, [phase]);
+  useLayoutEffect(() => {
+    if (revealed) {
+      pulling.current = false;
+      resultTitle.current?.focus({ preventScroll: true });
+    }
+  }, [revealed, draw]);
 
   function startScene(card) {
     stopScene();
@@ -102,25 +105,24 @@ export default function GachaScreen({ state, onPull, onBack, onBattle }) {
       stopAudio.current = playGachaReveal(theme, stars);
       return;
     }
-    const timing = card.legendary ? TIMINGS.legend : TIMINGS.regular;
     setPhase('charge');
-    stopAudio.current = playGachaOpen(theme, timing.reveal, stars);
+    stopAudio.current = playGachaOpen(TIMING.reveal);
     sceneTimers.current = [
-      window.setTimeout(() => setPhase('portal'), timing.portal),
+      window.setTimeout(() => setPhase('portal'), TIMING.portal),
       window.setTimeout(() => {
         stopAudio.current?.();
         stopAudio.current = playGachaReveal(theme, stars);
         setPhase('reveal');
-      }, timing.reveal),
-      window.setTimeout(() => setPhase('result'), timing.result),
+      }, TIMING.reveal),
+      window.setTimeout(() => setPhase('result'), TIMING.result),
     ];
   }
 
   const collected = STICKERS.filter(card => (state.collection?.[card.id] || 0) > 0).length;
   const canPull = state.coins >= GACHA_COST;
 
-  function summon() {
-    if (!canPull || pulling.current) return;
+  function summon(event) {
+    if (!canPull || pulling.current || event.detail > 1) return;
     pulling.current = true;
     const card = pack === 'frontier' ? rollFrontierGacha() : (isLegendaryConfirm() ? rollGachaLegend() : rollGacha());
     const alreadyOwned = (state.collection?.[card.id] || 0) > 0;
@@ -138,6 +140,12 @@ export default function GachaScreen({ state, onPull, onBack, onBattle }) {
     startScene(card);
   }
 
+  function replay() {
+    if (pulling.current) return;
+    pulling.current = true;
+    startScene(draw.card);
+  }
+
   function backToLab() {
     stopScene();
     pulling.current = false;
@@ -146,9 +154,9 @@ export default function GachaScreen({ state, onPull, onBack, onBattle }) {
   }
 
   const card = draw?.card;
-  const theme = FRONTIER[card?.frontier];
-  const ink = theme?.color || (card?.legendary ? '#ffda87' : '#bce98b');
-  const showName = phase === 'reveal' || phase === 'result';
+  const visibleCard = revealed ? card : null;
+  const theme = FRONTIER[visibleCard?.frontier];
+  const ink = theme?.color || (visibleCard?.legendary ? '#ffda87' : '#bce98b');
   const cover = pack === 'frontier' ? FRONTIER_CARDS : OTHER_FEATURED;
   return (
     <div className="gacha-upgrade" style={{ '--card-ink': ink }}>
@@ -170,13 +178,15 @@ export default function GachaScreen({ state, onPull, onBack, onBattle }) {
             </div>
             <fieldset className="gacha-packs">
               <legend>ひくパック</legend>
-              <div>{[['normal', '通常パック'], ['frontier', '新4体パック']].map(([id, label]) => (
+              <div>{Object.entries(PACK_LABELS).map(([id, label]) => (
                 <label key={id}>
                   <input type="radio" name="gacha-pack" value={id} checked={pack === id} onChange={() => setPack(id)} />
                   <span>{label}</span>
                 </label>
               ))}</div>
-              <p>{pack === 'frontier' ? '新登場の4体限定。どのカードも出る確率は25%。' : `全${STICKERS.length}体の仲間が登場。伝説のカードも！`}</p>
+              <p>{pack === 'frontier'
+                ? `新4体のどれかが出る確率は約${percent.format(FRONTIER_CHANCES.frontier)}（通常は約${percent.format(FRONTIER_CHANCES.normal)}）。ほかの仲間や伝説カードも出ます。`
+                : `全${STICKERS.length}体が登場。新4体のどれかが出る確率は約${percent.format(FRONTIER_CHANCES.normal)}です。`}</p>
             </fieldset>
             <div className="gacha-collection-progress">
               <div><strong>{collected}</strong><span> / {STICKERS.length} 体 発見</span></div>
@@ -209,25 +219,30 @@ export default function GachaScreen({ state, onPull, onBack, onBattle }) {
           </section>
         </div>
       ) : (
-        <section className="gacha-discovery" data-phase={phase} data-habitat={getSummonTheme(card)}>
+        <section className="gacha-discovery" data-phase={phase} data-habitat={visibleCard ? getSummonTheme(visibleCard) : undefined}>
           <header className="gacha-discovery-heading">
             <button type="button" onClick={onBack} aria-label="冒険基地にもどる" className="gacha-back"><Icon name="back" /></button>
-            {showName ? (
+            {revealed ? (
               <h2 ref={resultTitle} tabIndex={-1} aria-describedby="summon-rank">{card.name}</h2>
             ) : (
               <p role="status">{PHASE_TEXT[phase]}</p>
             )}
-            {phase !== 'result' ? (
+            {!revealed ? (
               <button type="button" className="gacha-skip" onClick={finishQuietly}>演出をスキップ</button>
             ) : !reducedMotion && (
-              <button type="button" className="gacha-replay" onClick={() => startScene(card)}>
-                <Icon name="refresh" size={15} />演出をもう一度
+              <button type="button" className="gacha-replay" onClick={replay}>
+                <Icon name="refresh" size={15} />演出をもう一度（無料）
               </button>
             )}
           </header>
-          <SummonStage card={card} phase={phase} isNew={draw.isNew} seriesLabel={seriesLabel(card)} />
-          {phase === 'result' && (
+          <SummonStage card={visibleCard} phase={phase} isNew={revealed && draw.isNew} seriesLabel={visibleCard ? seriesLabel(visibleCard) : undefined} />
+          {revealed && (
             <div className="gacha-results-actions">
+              <button type="button" className="gacha-draw-button" disabled={!canPull} onClick={summon}>
+                <Icon name="cards" size={21} /> もう一度引く <small>◈ {GACHA_COST} コイン</small>
+              </button>
+              <p className="gacha-next-pack">{PACK_LABELS[pack]} · 残り {state.coins.toLocaleString()} コイン</p>
+              {!canPull && <p className="gacha-needs-coins">あと {GACHA_COST - state.coins} コインで召喚できます</p>}
               {theme && <p className="gacha-move"><Icon name="spark" size={16} /> {theme.move}</p>}
               {card.description && <p className="gacha-lore">{card.description}</p>}
               <div className="gacha-result-status" role="status">
@@ -237,7 +252,7 @@ export default function GachaScreen({ state, onPull, onBack, onBattle }) {
                   <><strong>もう仲間になっています</strong><span>重複ボーナス　＋{draw.bonus} コイン</span></>
                 )}
               </div>
-              {onBattle && <button type="button" className="gacha-draw-button" onClick={() => onBattle(card)}><Icon name="sword" size={19} /> ボスに挑む</button>}
+              {onBattle && <button type="button" className="gacha-battle-button" onClick={() => onBattle(card)}><Icon name="sword" size={19} /> ボスに挑む</button>}
               <button type="button" className="gacha-skip" onClick={backToLab}>召喚ラボにもどる</button>
               <button type="button" className="gacha-home-button" onClick={onBack}>冒険基地へ</button>
             </div>
