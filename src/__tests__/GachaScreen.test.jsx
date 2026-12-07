@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import GachaScreen from '../screens/GachaScreen.jsx';
 import { FRONTIER_CARDS, STICKERS, isLegendaryConfirm, rollFrontierGacha, rollGacha } from '../data/stickers.js';
+import { CARD_RARITIES, getCardRarity } from '../data/cardRarity.js';
 import { getSummonTheme } from '../data/summonThemes.js';
 import { GACHA_COST } from '../utils/gameLogic.js';
 import { playGachaOpen, playGachaReveal } from '../utils/sound.js';
@@ -43,6 +44,24 @@ describe('召喚ガチャ', () => {
     expect(container.querySelectorAll('details figure')).toHaveLength(12);
   });
 
+  it.each(CARD_RARITIES)('星$stars の表示と専用演出がスキップ後も一致する', rarity => {
+    const card = STICKERS.find(sticker => rarity.id === 'legend'
+      ? sticker.legendary : sticker.series === rarity.series && !sticker.legendary);
+    rollGacha.mockReturnValueOnce(card);
+    const { summon, container } = start();
+    const guide = screen.getByText('レア度の見分け方').closest('details');
+    expect(guide.querySelectorAll('li')).toHaveLength(6);
+    expect(guide.querySelector(`[data-rarity="${rarity.id}"] .rarity-label`).textContent).toBe(rarity.label);
+    summon();
+    const stage = container.querySelector('.summon-stage');
+    expect(stage.dataset.rarity).toBe(rarity.id);
+    expect(stage.querySelector('.rarity-stars').textContent).toBe('★'.repeat(rarity.stars));
+    fireEvent.click(screen.getByRole('button', { name: '演出をスキップ' }));
+    expect(stage.dataset.phase).toBe('result');
+    expect(stage.querySelector('.rarity-label').textContent).toBe(rarity.label);
+    expect(playGachaOpen).toHaveBeenCalledWith(getSummonTheme(card), expect.any(Number), rarity.stars);
+  });
+
   it('通常パックは従来の抽選で、演出を飛ばしても二重確定しない', () => {
     const { onPull, summon } = start();
     summon();
@@ -82,7 +101,7 @@ describe('召喚ガチャ', () => {
     expect(stage.dataset.phase).toBe('result');
     expect(screen.getByRole('heading', { name: card.name })).toBeTruthy();
     expect(screen.getByText(card.description)).toBeTruthy();
-    expect(playGachaReveal).toHaveBeenCalledWith(card.frontier);
+    expect(playGachaReveal).toHaveBeenCalledWith(card.frontier, getCardRarity(card).stars);
     fireEvent.click(screen.getByRole('button', { name: 'ボスに挑む' }));
     expect(onBattle).toHaveBeenCalledWith(card);
     expect(onPull).toHaveBeenCalledTimes(1);
@@ -117,12 +136,12 @@ describe('召喚ガチャ', () => {
     summon();
     const stage = container.querySelector('.gacha-discovery');
     expect(stage.dataset.habitat).toBe('legend');
-    expect(playGachaOpen).toHaveBeenCalledWith('legend', 2680);
+    expect(playGachaOpen).toHaveBeenCalledWith('legend', 2680, 6);
     act(() => vi.advanceTimersByTime(2679));
     expect(stage.dataset.phase).toBe('portal');
     act(() => vi.advanceTimersByTime(1));
     expect(stage.dataset.phase).toBe('reveal');
-    expect(playGachaReveal).toHaveBeenCalledWith('legend');
+    expect(playGachaReveal).toHaveBeenCalledWith('legend', 6);
     act(() => vi.advanceTimersByTime(1140));
     expect(screen.getByRole('heading', { name: legend.name })).toBe(document.activeElement);
   });

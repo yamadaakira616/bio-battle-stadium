@@ -1,4 +1,6 @@
 import { getSummonTheme } from '../data/summonThemes.js';
+import { getCardRarity } from '../data/cardRarity.js';
+import RarityBadge from './RarityBadge.jsx';
 import '../summon-stage.css';
 
 const SCENERY = {
@@ -16,6 +18,26 @@ const MOTES = Array.from({ length: 16 }, (_, i) => ({
   '--drift': `${(i % 2 ? 1 : -1) * (10 + i % 6 * 4)}px`,
 }));
 
+const RANK_FIELDS = {
+  common: { effect: 'ripple', count: 1 },
+  uncommon: { effect: 'crosswind', count: 2 },
+  rare: { effect: 'pillars', count: 3 },
+  super: { effect: 'crystals', count: 8 },
+  ultra: { effect: 'wings', count: 2 },
+  legend: { effect: 'prism', count: 3 },
+};
+
+function RankField({ rarity }) {
+  const { effect, count } = RANK_FIELDS[rarity.id];
+  return (
+    <div className="summon-rank-field" data-effect={effect} aria-hidden="true">
+      {Array.from({ length: count }, (_, index) => (
+        <i key={index} style={{ '--index': index }} />
+      ))}
+    </div>
+  );
+}
+
 function Seal() {
   return (
     <div className="summon-seal" aria-hidden="true">
@@ -32,15 +54,18 @@ function Seal() {
 
 export default function SummonStage({ card, phase, isNew, seriesLabel }) {
   const theme = getSummonTheme(card);
+  const rarity = getCardRarity(card);
   const scenery = `${import.meta.env.BASE_URL}assets/adventure/${SCENERY[theme]}.webp`;
   const exposed = phase === 'reveal' || phase === 'result';
 
   return (
-    <div className="summon-stage" data-theme={theme} data-phase={phase} data-new={isNew || undefined}>
+    <div className="summon-stage" data-theme={theme} data-rarity={rarity.id} data-phase={phase}
+      data-new={isNew || undefined} style={{ '--rank-color': rarity.color }}>
       <div className="summon-land" style={{ backgroundImage: `url("${scenery}")` }} aria-hidden="true" />
       <div className="summon-light" aria-hidden="true" />
       <div className="summon-plinth" aria-hidden="true" />
       <Seal />
+      <RankField rarity={rarity} />
       <div className="summon-motes" aria-hidden="true">
         {MOTES.map((style, i) => <i key={i} style={style} />)}
       </div>
@@ -73,6 +98,7 @@ export default function SummonStage({ card, phase, isNew, seriesLabel }) {
         </div>
       )}
       <div className="summon-optics" aria-hidden="true"><i /><i /><i /><i /></div>
+      <div className="summon-rank-badge" id="summon-rank"><RarityBadge rarity={rarity} /></div>
     </div>
   );
 }

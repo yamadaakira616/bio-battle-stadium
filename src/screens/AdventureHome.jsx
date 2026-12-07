@@ -68,7 +68,7 @@ export default function AdventureHome({
           <p>そろばんと暗算が、きみの最強の武器になる。</p>
         </div>
         <span className="edition-tag">
-          <span className="live-dot" /> ADVENTURE 2.4.1
+          <span className="live-dot" /> ADVENTURE 2.4.2
         </span>
       </div>
       <section

@@ -1,0 +1,39 @@
+.rarity-badge {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .15em .55em;
+  padding: .28em .65em;
+  border: 1px solid currentColor;
+  border-radius: .5em;
+  background: #111922;
+  color: var(--rarity-color);
+  font-size: .78rem;
+  line-height: 1.25;
+  font-weight: 800;
+}
+.rarity-stars, .rarity-label { white-space: nowrap; }
+.rarity-stars { letter-spacing: .035em; }
+.rarity-badge[data-rarity="legend"] .rarity-stars {
+  color: #ffe392;
+  background: linear-gradient(95deg, #ffadbc, #ffdd80, #a3ffd3, #9adeff, #e4b5ff);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+@media (forced-colors: active) {
+  .rarity-badge[data-rarity="legend"] .rarity-stars { -webkit-text-fill-color: currentColor; }
+}
+.rarity-guide {
+  margin: .85rem 0 0;
+  text-align: start;
+  color: #e8f0f4;
+  border-top: 1px solid #49616a;
+}
+.rarity-guide summary { padding: .8rem .2rem; cursor: pointer; font-weight: 700; }
+.rarity-guide summary:focus-visible { outline: 2px solid #8dedaa; outline-offset: 2px; }
+.rarity-guide p { margin: 0 0 .75rem; color: #d0ddcd; font-size: .86rem; }
+.rarity-guide ol { display: grid; gap: .5rem; margin: 0; padding: 0 0 .4rem; list-style: none; }
+.rarity-guide li { display: flex; align-items: center; flex-wrap: wrap; gap: .2rem .65rem; }
+.rarity-guide-effect { font-size: .83rem; }
+.gacha-featured-card .rarity-badge { margin-top: .25rem; font-size: .68rem; }

@@ -64,6 +64,31 @@ const GACHA_MOTIFS = {
   legend:  { wave: 'triangle', notes: [392, 494, 587, 784, 988, 1175], beats: [0, .12, .24, .42, .59, .8], slide: 1, tail: .82 },
 };
 
+// Each star adds a distinct attack. Reprise the same rhythm at the reveal,
+// in a higher register, before the creature plays its own melody.
+const RARITY_PHRASES = {
+  1: { wave: 'sine',     steps: [[0, 0]] },
+  2: { wave: 'triangle', steps: [[0, 0], [.22, 7]] },
+  3: { wave: 'sine',     steps: [[0, 0], [.13, 4], [.26, 7]] },
+  4: { wave: 'sine',     steps: [[0, 12], [.11, 7], [.26, 12], [.37, 16]] },
+  5: { wave: 'triangle', steps: [[0, 0], [.18, 7], [.25, 7], [.34, 11], [.53, 14]] },
+  6: { wave: 'triangle', steps: [[0, 0], [.09, 4], [.18, 7], [.33, 12], [.46, 16], [.64, 19]], chord: [0, 4, 12] },
+};
+
+function playRarityPhrase(note, phrase, root) {
+  const last = phrase.steps.length - 1;
+  phrase.steps.forEach(([beat, semitones], i) => {
+    const hz = root * 2 ** (semitones / 12);
+    note(beat, i === last ? .38 : .14, phrase.wave, hz, hz, .18);
+  });
+  const landing = phrase.steps[last][0];
+  phrase.chord?.forEach(semitones => {
+    const hz = root * 2 ** (semitones / 12);
+    note(landing, .48, 'sine', hz, hz, .055, .03);
+  });
+  return landing + .20;
+}
+
 let windBuffer;
 function getWindBuffer(context) {
   if (windBuffer) return windBuffer;
@@ -152,15 +177,20 @@ function playGachaScore(compose) {
   return stop || (() => {});
 }
 
-export function playGachaOpen(theme = 'normal', durationMs = 3000) {
+export function playGachaOpen(theme = 'normal', durationMs = 3000, stars) {
   const span = durationMs / 1000;
   const root = GACHA_MOTIFS[theme]?.notes[0] || GACHA_MOTIFS.normal.notes[0];
+  const phrase = RARITY_PHRASES[stars];
   return playGachaScore((note, wind) => {
     // Charge, open the gate, then leave a short breath before the impact.
     note(0, span * .47, 'sine', root / 6, root / 3, .22, span * .30);
-    [0, .12, .23, .32, .39].forEach((beat, i) => {
-      note(beat * span, .19, 'triangle', root * (1 + i / 4), root, .095);
-    });
+    if (phrase) {
+      playRarityPhrase(note, phrase, root);
+    } else {
+      [0, .12, .23, .32, .39].forEach((beat, i) => {
+        note(beat * span, .19, 'triangle', root * (1 + i / 4), root, .095);
+      });
+    }
     wind(span * .12, span * .39, 260, 3100, .22, span * .31);
     note(span * .48, .3, 'sine', 156, 50, .24);
     wind(span * .48, span * .36, 2550, 580, .20, .04);
@@ -170,14 +200,21 @@ export function playGachaOpen(theme = 'normal', durationMs = 3000) {
   });
 }
 
-export function playGachaReveal(theme = 'normal') {
+export function playGachaReveal(theme = 'normal', stars) {
   const { wave, notes, beats, slide, tail } = GACHA_MOTIFS[theme] || GACHA_MOTIFS.normal;
+  const phrase = RARITY_PHRASES[stars];
   return playGachaScore((note, wind) => {
     note(0, .30, 'sine', 155, 52, .27);
     wind(0, .24, 2500, 710, .18, .018);
+    const motifLength = beats[beats.length - 1] + tail;
+    const phraseEnd = phrase ? playRarityPhrase(note, phrase, notes[0] * 1.5) : .045;
+    // Give the rank the first beat and let the card answer in the original
+    // reveal window, so even the six-note fanfare never delays the result.
+    const motifStart = Math.min(phraseEnd, motifLength * .45);
+    const pace = (motifLength + .045 - motifStart) / motifLength;
     notes.forEach((hz, index) => {
-      const t = .045 + beats[index];
-      const len = index === notes.length - 1 ? tail : .24;
+      const t = motifStart + beats[index] * pace;
+      const len = (index === notes.length - 1 ? tail : .24) * pace;
       note(t, len, wave, hz * slide, hz, .18);
       note(t + .026, len * .85, 'sine', hz * 2, hz * 2, .043);
     });

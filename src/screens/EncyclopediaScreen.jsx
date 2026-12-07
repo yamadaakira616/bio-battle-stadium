@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { STICKERS, SERIES } from '../data/stickers.js';
+import RarityBadge from '../components/RarityBadge.jsx';
+import { getCardRarity } from '../data/cardRarity.js';
 import { FUSIONS } from '../data/fusions.js';
 import { getCardStats, getLevelUpCost, MAX_CARD_LEVEL } from '../utils/battleEngine.js';
 
@@ -250,6 +252,7 @@ export default function EncyclopediaScreen({ state, onBack, onUpgradeCard }) {
                 >
                   {SERIES_LABELS[detail.series] ?? detail.series}
                 </div>
+                {detail.series !== 'fusion' && <div className="mt-1"><RarityBadge rarity={getCardRarity(detail)} /></div>}
               </div>
               <button ref={closeButtonRef} onClick={() => setDetail(null)} aria-label="とじる" style={{ fontSize: 18, color: '#475569' }}>✕</button>
             </div>

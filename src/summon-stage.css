@@ -26,6 +26,11 @@
 .summon-stage[data-theme="amber"] { --flare: #ffbf56; --edge: #fff3a0; --jewel: #a14e12; --atmosphere: #492a16; }
 .summon-stage[data-theme="thunder"] { --flare: #ede56a; --edge: #c8a0ff; --jewel: #6655b5; --atmosphere: #382651; }
 .summon-stage[data-theme="legend"] { --flare: #ffe596; --edge: #ffc18c; --jewel: #ad566f; --atmosphere: #361b42; }
+.summon-stage[data-rarity] {
+  --flare: var(--rank-color);
+  --edge: color-mix(in srgb, var(--rank-color) 65%, white);
+  --jewel: color-mix(in srgb, var(--rank-color) 50%, #0c142b);
+}
 .summon-stage > * { grid-area: 1 / 1; pointer-events: none; }
 .summon-land, .summon-light, .summon-motes, .summon-optics, .summon-beams { position: absolute; inset: 0; }
 .summon-land {
@@ -150,6 +155,7 @@
 }
 .summon-core-band-cross { inset: 37% -10%; transform: rotate(36deg); border-width: 1px; }
 .summon-card-anchor {
+  position: relative; top: 12px;
   z-index: 1; width: min(63%, 249px, 34svh); perspective: 790px;
 }
 .summon-card {
@@ -339,10 +345,132 @@
   61% { transform: translateX(2%); opacity: 1; }
   100% { transform: translateX(120%); opacity: 0; }
 }
+
+.summon-rank-badge {
+  position: absolute; z-index: 3; top: 13px; left: 50%; transform: translateX(-50%);
+  max-width: calc(100% - 32px); white-space: nowrap;
+}
+.summon-rank-badge .rarity-badge {
+  flex-wrap: nowrap; padding: .32em .9em; border-radius: 2em;
+  font-size: clamp(.9rem, 2vw, 1.08rem);
+  box-shadow: 0 2px 6px #030911d9, inset 0 -2px 0 var(--jewel);
+}
+.summon-rank-field {
+  position: absolute; inset: 11% 2% 4%;
+  color: var(--flare); pointer-events: none;
+}
+.summon-rank-field i { display: block; position: absolute; }
+.summon-stage[data-phase="charge"] .summon-rank-field i {
+  animation: var(--rank-motion) 1.12s cubic-bezier(.18,.72,.22,1) both;
+}
+.summon-stage[data-phase="portal"] .summon-rank-field { animation: summon-rank-draw 1.13s ease-out both; }
+.summon-stage[data-phase="reveal"] .summon-rank-field { animation: summon-rank-open .85s ease-out both; }
+
+/* A ring of silver travels out from the sealed core. */
+.summon-rank-field[data-effect="ripple"] {
+  --rank-motion: summon-ripple;
+  display: grid; place-items: center;
+}
+.summon-rank-field[data-effect="ripple"] i {
+  position: relative; width: 91%; height: 62%; border-radius: 50%;
+  border: 2px solid currentColor; border-top-width: 1px;
+  transform: rotate(-9deg);
+  box-shadow: 0 2px 7px currentColor, inset 0 -1px 3px #fff9;
+}
+/* The two pointed wind trails enter from opposite directions. */
+.summon-rank-field[data-effect="crosswind"] { --rank-motion: summon-crosswind; }
+.summon-rank-field[data-effect="crosswind"] i {
+  --lean: -23deg; --entry: -28%;
+  inset: 26% -3%; border-radius: 50%;
+  border: solid transparent; border-width: 2px 8px 6px 1px;
+  border-bottom-color: currentColor; border-right-color: var(--edge);
+  transform: rotate(var(--lean)); filter: drop-shadow(0 1px 4px var(--jewel));
+}
+.summon-rank-field[data-effect="crosswind"] i:nth-child(2) {
+  --entry: 28%; --lean: 23deg;
+  border-color: var(--edge) transparent transparent currentColor; border-width: 5px 1px 2px 7px;
+}
+/* Three columns lift from the floor and stay behind the portrait. */
+.summon-rank-field[data-effect="pillars"] { --rank-motion: summon-pillar; }
+.summon-rank-field[data-effect="pillars"] i {
+  bottom: 0; left: calc(6% + var(--index) * 37%); width: 14%; height: 94%;
+  transform-origin: center bottom;
+  background: linear-gradient(to top, transparent, currentColor 15%, var(--edge) 52%, transparent);
+  clip-path: polygon(46% 0, 54% 0, 61% 30%, 78% 14%, 74% 59%, 99% 37%, 71% 100%, 27% 100%, 4% 45%, 31% 61%, 23% 23%, 40% 35%);
+  opacity: .86;
+}
+.summon-rank-field[data-effect="pillars"] i:nth-child(2) { height: 108%; width: 10%; left: 45%; }
+/* Radial facets are anchored at the centre and grow out toward eight points. */
+.summon-rank-field[data-effect="crystals"] { --rank-motion: summon-crystal; }
+.summon-rank-field[data-effect="crystals"] i {
+  --angle: calc(22.5deg + var(--index) * 45deg);
+  left: 50%; bottom: 50%; width: 12%; height: 53%;
+  transform-origin: 50% 100%; transform: translateX(-50%) rotate(var(--angle));
+}
+.summon-rank-field[data-effect="crystals"] i::before {
+  content: ""; position: absolute; inset: 0 0 24%;
+  clip-path: polygon(52% 0, 96% 58%, 53% 100%, 3% 62%);
+  background: conic-gradient(from -34deg at 47% 62%, #fff4ff, currentColor 29%, var(--jewel) 29% 55%, var(--edge) 55% 76%, currentColor 76%);
+}
+/* Five swept feathers on each side open into one pair of gold wings. */
+.summon-rank-field[data-effect="wings"] { --rank-motion: summon-wing; }
+.summon-rank-field[data-effect="wings"] i {
+  --mirror: 1; left: 0; top: 7%; width: 50%; height: 87%;
+  transform-origin: 100% 75%; transform: scaleX(var(--mirror));
+  filter: drop-shadow(0 2px 1px #60390e) drop-shadow(0 0 5px var(--jewel));
+}
+.summon-rank-field[data-effect="wings"] i:nth-child(2) { --mirror: -1; }
+.summon-rank-field[data-effect="wings"] i::before {
+  content: ""; position: absolute; inset: 0;
+  clip-path: polygon(100% 93%, 71% 85%, 30% 74%, 56% 73%, 16% 56%, 45% 60%, 6% 36%, 39% 45%, 0 9%, 40% 31%, 13% 0, 62% 32%, 80% 56%);
+  background: linear-gradient(39deg, #935327 8%, var(--flare) 32%, #fff4c2 41%, #e8a42f 56%, #ffe3a4 76%, white);
+}
+/* Each prismatic orbit has its own tilt, radius and entry direction. */
+.summon-rank-field[data-effect="prism"] { --rank-motion: summon-prism; }
+.summon-rank-field[data-effect="prism"] i {
+  --tilt: -36deg; inset: 17% -4%; transform: rotate(var(--tilt));
+  border-radius: 50%; padding: 5px;
+  background: conic-gradient(#ff97cc, #ffbb71, #fff8a4, #87ffc2, #79e5ff, #9dadff, #de99ff, #ff97cc);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+}
+.summon-rank-field[data-effect="prism"] i:nth-child(2) { --tilt: 36deg; inset: 17% -4%; padding: 4px; }
+.summon-rank-field[data-effect="prism"] i:nth-child(3) { --tilt: -5deg; inset: 3% 4%; padding: 3px; }
+
+@keyframes summon-rank-draw {
+  0%, 100% { transform: none; } 55% { transform: scale(.89); }
+}
+@keyframes summon-rank-open {
+  from { transform: scale(.88); } 42% { transform: scale(1.065); } to { transform: none; }
+}
+@keyframes summon-ripple {
+  from { transform: rotate(-9deg) scale(.28); opacity: .25; } to { transform: rotate(-9deg); opacity: 1; }
+}
+@keyframes summon-crosswind {
+  from { transform: translateX(var(--entry)) rotate(0deg) scaleX(.7); opacity: .28; }
+  to { transform: rotate(var(--lean)); opacity: 1; }
+}
+@keyframes summon-pillar {
+  from { transform: scaleY(.08); } 68% { transform: scaleY(1.08); } to { transform: scaleY(1); }
+}
+@keyframes summon-crystal {
+  from { transform: translateX(-50%) rotate(calc(var(--angle) - 30deg)) scale(.33); }
+  to { transform: translateX(-50%) rotate(var(--angle)) scale(1); }
+}
+@keyframes summon-wing {
+  from { transform: scaleX(var(--mirror)) rotate(-42deg) scale(.48); }
+  to { transform: scaleX(var(--mirror)); }
+}
+@keyframes summon-prism {
+  from { transform: rotate(calc(var(--tilt) - 84deg)) scale(.35,.65); }
+  to { transform: rotate(var(--tilt)); }
+}
 @media (max-width: 420px) {
   .summon-stage { height: clamp(294px, 45svh, 370px); }
-  .summon-card-anchor { width: min(69%, 235px); }
+  .summon-card-anchor { width: min(67%, 227px, 31svh); }
   .summon-optics { inset: 8px; }
+  .summon-rank-badge { top: 9px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .summon-stage *, .summon-stage *::before, .summon-stage *::after { animation: none !important; }

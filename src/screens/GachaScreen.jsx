@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Icon from '../components/Icon.jsx';
+import RarityBadge from '../components/RarityBadge.jsx';
+import { CARD_RARITIES, getCardRarity } from '../data/cardRarity.js';
 import SummonStage from '../components/SummonStage.jsx';
 import { getSummonTheme } from '../data/summonThemes.js';
 import {
@@ -37,6 +39,7 @@ function CardPreview({ card }) {
       <figcaption>
         <strong>{card.name}</strong>
         <small>{seriesLabel(card)}</small>
+        <RarityBadge rarity={getCardRarity(card)} />
       </figcaption>
     </figure>
   );
@@ -93,19 +96,20 @@ export default function GachaScreen({ state, onPull, onBack, onBattle }) {
   function startScene(card) {
     stopScene();
     const theme = getSummonTheme(card);
+    const { stars } = getCardRarity(card);
     if (window.matchMedia?.(MOTION_QUERY)?.matches) {
       setPhase('result');
-      stopAudio.current = playGachaReveal(theme);
+      stopAudio.current = playGachaReveal(theme, stars);
       return;
     }
     const timing = card.legendary ? TIMINGS.legend : TIMINGS.regular;
     setPhase('charge');
-    stopAudio.current = playGachaOpen(theme, timing.reveal);
+    stopAudio.current = playGachaOpen(theme, timing.reveal, stars);
     sceneTimers.current = [
       window.setTimeout(() => setPhase('portal'), timing.portal),
       window.setTimeout(() => {
         stopAudio.current?.();
-        stopAudio.current = playGachaReveal(theme);
+        stopAudio.current = playGachaReveal(theme, stars);
         setPhase('reveal');
       }, timing.reveal),
       window.setTimeout(() => setPhase('result'), timing.result),
@@ -182,6 +186,18 @@ export default function GachaScreen({ state, onPull, onBack, onBattle }) {
               <Icon name="cards" size={23} /> 1回召喚する <small>◈ {GACHA_COST} コイン</small>
             </button>
             {!canPull && <p className="gacha-needs-coins">あと {GACHA_COST - state.coins} コインで召喚できます</p>}
+            <details className="rarity-guide">
+              <summary>レア度の見分け方</summary>
+              <p>星が多いほどレア度が高くなります。いちばん高いのは星6つです。</p>
+              <ol>
+                {CARD_RARITIES.map(rarity => (
+                  <li key={rarity.id}>
+                    <RarityBadge rarity={rarity} />
+                    <span className="rarity-guide-effect">{rarity.effect}</span>
+                  </li>
+                ))}
+              </ol>
+            </details>
           </section>
           <section className="gacha-featured" aria-label="ガチャで出会える仲間">
             <h2>新登場のモンスター</h2>
@@ -197,7 +213,7 @@ export default function GachaScreen({ state, onPull, onBack, onBattle }) {
           <header className="gacha-discovery-heading">
             <button type="button" onClick={onBack} aria-label="冒険基地にもどる" className="gacha-back"><Icon name="back" /></button>
             {showName ? (
-              <h2 ref={resultTitle} tabIndex={-1}>{card.name}</h2>
+              <h2 ref={resultTitle} tabIndex={-1} aria-describedby="summon-rank">{card.name}</h2>
             ) : (
               <p role="status">{PHASE_TEXT[phase]}</p>
             )}
