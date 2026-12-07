@@ -20,6 +20,34 @@ const LEGENDARY_SERIES = [
   { id: 'legendary-catsle', label: '伝説の城主',     rate: 8  },
 ];
 
+// The frontier pack and the ordinary gacha share these collection IDs.
+export const FRONTIER_CARDS = [
+  {
+    id: 'frontier-tsumuri-gear', name: 'ツムリギア', series: 'armbio', frontier: 'gyro',
+    imagePath: B + 'assets/gacha/prism-frontier/tsumuri-gear.webp', featured: true,
+    description: '二重の殻をくるりと回し、風に乗って坂道をかけ上がる。',
+  },
+  {
+    id: 'frontier-puru-shark', name: 'ぷるシャーク', series: 'bio', frontier: 'tide',
+    imagePath: B + 'assets/gacha/prism-frontier/puru-shark.webp', featured: true,
+    description: 'ゼリーみたいな体が自慢。波にぶつかると、ぷるんと高くはずむ。',
+  },
+  {
+    id: 'frontier-kohaku-mole', name: 'コハクモグラ', series: 'bio', frontier: 'amber',
+    imagePath: B + 'assets/gacha/prism-frontier/kohaku-mole.webp', featured: true,
+    description: '琥珀のつめで岩を四角く切り出す。トンネルの先はひみつの宝石箱。',
+  },
+  {
+    id: 'frontier-bane-bachi', name: 'バネバチ', series: 'armbio', frontier: 'thunder',
+    imagePath: B + 'assets/gacha/prism-frontier/bane-bachi.webp', featured: true,
+    description: 'バネの足をぎゅっと縮め、雷の花からひと跳びで空へ飛び出す。',
+  },
+];
+
+export function rollFrontierGacha() {
+  return FRONTIER_CARDS[Math.floor(Math.random() * FRONTIER_CARDS.length)];
+}
+
 export const STICKERS = [
   // ===== 生物 (32枚) =====
   { id:'bio-migratory-locust',            name:'Migratory Locust',                series:'bio',    imagePath:B+'assets/gacha/bio/migratory-locust.png' },
@@ -270,6 +298,7 @@ export const STICKERS = [
   { id:'new-crystal-leviathan',  name:'水晶のリヴァイアサン',   series:'legendary-bio', imagePath:B+'assets/gacha/new-wave/crystal-leviathan.webp', legendary:true, featured:true },
   { id:'new-storm-kirin',        name:'嵐の麒麟',               series:'legendary-bio', imagePath:B+'assets/gacha/new-wave/storm-kirin.webp',        legendary:true, featured:true },
   { id:'new-golden-scarab-titan',name:'黄金のスカラベ巨神',     series:'legendary-bio', imagePath:B+'assets/gacha/new-wave/golden-scarab-titan.webp',legendary:true, featured:true },
+  ...FRONTIER_CARDS,
 ];
 
 // 通常ガチャ（全体1%でLegendary、0.5%でLegendary確定演出つき）

@@ -57,15 +57,7 @@ export default function AdventureHome({
   const zone = ZONES.find((z) => !(l.quests[z.id] >= 4)) || ZONES[2];
   const owned = STICKERS.filter((c) => state.collection[c.id]);
   const featured = (
-    owned.length
-      ? owned
-      : STICKERS.filter((c) =>
-          [
-            "bio-hercules-beetle",
-            "bio-tyrannosaurus-rex",
-            "bio-triceratops",
-          ].includes(c.id),
-        )
+    owned.length ? owned : STICKERS.filter(card => card.frontier)
   ).slice(0, 3);
   return (
     <div className="home-content">
@@ -76,7 +68,7 @@ export default function AdventureHome({
           <p>そろばんと暗算が、きみの最強の武器になる。</p>
         </div>
         <span className="edition-tag">
-          <span className="live-dot" /> ADVENTURE 2.3.1
+          <span className="live-dot" /> ADVENTURE 2.4.0
         </span>
       </div>
       <section
@@ -361,7 +353,7 @@ export default function AdventureHome({
           <Icon name="sword" />
           <span>
             <strong>バトルスタジアム</strong>
-            <small>集めた仲間で、王国に挑もう。</small>
+            <small>集めた仲間で、4体のボスと王国に挑もう。</small>
           </span>
           <Icon name="arrow" />
         </button>

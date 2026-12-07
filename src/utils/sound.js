@@ -49,37 +49,18 @@ export function playCoinGet() {
 }
 
 // ===== ガチャ音 =====
-export function playGachaTick() {
-  tone(400 + Math.random() * 300, 'square', 0.04, 0, 0.05);
+const DISCOVERY_NOTES = {
+  normal: [392, 523, 659], legend: [392, 587, 784],
+  gyro: [440, 554, 660], tide: [587, 494, 659],
+  amber: [330, 440, 554], thunder: [494, 740, 988],
+};
+export function playGachaOpen() {
+  tone(311, 'triangle', 0.08, 0, 0.1);
+  tone(466, 'sine', 0.08, 0.07, 0.14);
 }
-export function playGachaSlowTick() {
-  tone(350 + Math.random() * 150, 'triangle', 0.07, 0, 0.12);
-}
-export function playGachaReveal(rarity) {
-  const fanfares = {
-    common: [[440,'sine',0.2,0,0.2],[550,'sine',0.2,0.15,0.3]],
-    rare: [[523,'sine',0.3,0,0.15],[659,'sine',0.3,0.12,0.15],[880,'sine',0.3,0.25,0.4]],
-    superRare: [
-      [659,'sine',0.35,0,0.15],[784,'sine',0.35,0.12,0.15],[988,'sine',0.35,0.24,0.15],
-      [1175,'sine',0.4,0.36,0.5],[1568,'triangle',0.3,0.5,0.4],
-    ],
-    ultra: [
-      [523,'sine',0.3,0,0.1],[659,'sine',0.3,0.08,0.1],[784,'sine',0.3,0.16,0.1],
-      [1047,'sine',0.4,0.24,0.15],[1319,'sine',0.4,0.35,0.15],[1568,'sine',0.5,0.46,0.2],
-      [2093,'triangle',0.4,0.6,0.6],[1047,'sawtooth',0.15,0.7,0.5],
-    ],
-    legend: [
-      [261,'sawtooth',0.2,0,0.3],[523,'sine',0.4,0.1,0.2],[659,'sine',0.4,0.2,0.2],
-      [784,'sine',0.4,0.3,0.2],[1047,'sine',0.5,0.4,0.2],[1319,'sine',0.5,0.5,0.25],
-      [1568,'sine',0.5,0.6,0.25],[2093,'sine',0.6,0.72,0.3],[2637,'triangle',0.5,0.88,0.6],
-      [1047,'triangle',0.2,0.9,0.8],[523,'sawtooth',0.1,1.0,0.6],
-    ],
-  };
-  (fanfares[rarity] ?? fanfares.common).forEach(([f,t,v,s,d]) => tone(f,t,v,s,d));
-}
-export function playGachaFlash() {
-  tone(1200, 'sine', 0.25, 0, 0.06);
-  tone(1600, 'sine', 0.2, 0.04, 0.06);
+export function playGachaReveal(theme) {
+  const notes = DISCOVERY_NOTES[theme] || DISCOVERY_NOTES.normal;
+  notes.forEach((hz, index) => tone(hz, 'sine', 0.12, index * 0.085, 0.21));
 }
 
 // ===== バトル音 =====

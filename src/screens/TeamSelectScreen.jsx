@@ -92,6 +92,17 @@ export default function TeamSelectScreen({ state, nation, onBack, onConfirm }) {
         </div>
       </div>
 
+      {nation.isBoss && (
+        <div className="mx-4 mt-3 flex items-center gap-3 rounded-2xl p-3"
+          style={{ background: '#172237', border: `1px solid ${nation.color}66` }}>
+          <img src={nation.team[0].imagePath} width="72" height="72" alt="" className="rounded-xl" />
+          <div>
+            <strong style={{ color: nation.color }}>{nation.team[0].bossMove.name}</strong>
+            <p className="text-xs mt-1" style={{ color: '#d1ddeb' }}>{nation.team[0].bossMove.desc}</p>
+          </div>
+        </div>
+      )}
+
       {/* Team Preview */}
       <div className="px-4 py-3">
         <div className="rounded-2xl p-3 flex items-center gap-2" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>

@@ -55,7 +55,7 @@ export default function EncyclopediaScreen({ state, onBack, onUpgradeCard }) {
   const owned = id => id in (state.collection || {});
   const visibleStickers = stickers
     .filter(sticker => filter === 'featured' ? sticker.featured : filter === 'owned' ? owned(sticker.id) : true)
-    .sort((a, b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured)));
+    .sort((a, b) => Number(Boolean(b.frontier)) - Number(Boolean(a.frontier)) || Number(Boolean(b.featured)) - Number(Boolean(a.featured)));
   const ownedCount = STICKERS.filter(sticker => owned(sticker.id)).length;
 
   return (
@@ -267,6 +267,8 @@ export default function EncyclopediaScreen({ state, onBack, onUpgradeCard }) {
                 />
               </div>
             </div>
+
+            {detail.description && <p className="mb-4 text-sm text-slate-200">{detail.description}</p>}
 
             {/* Level Up Section */}
             {(() => {

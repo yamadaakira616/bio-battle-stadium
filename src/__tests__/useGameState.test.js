@@ -68,6 +68,16 @@ describe('game state logic', () => {
     expect(result.current.state.coins).toBe(500 - 200 + LEGENDARY_DUPLICATE_COINS + DUPLICATE_COINS);
   });
 
+  it('コインが足りない時はカードを追加しない', () => {
+    const { result } = renderHook(() => useGameState());
+    act(() => result.current.spendCoins(450));
+    let award;
+    act(() => { award = result.current.pullGacha(STICKERS[0]); });
+    expect(award).toBeNull();
+    expect(result.current.state.coins).toBe(50);
+    expect(result.current.state.collection).toEqual({});
+  });
+
   it('collection: 旧形式（配列）のセーブデータを自動移行する', () => {
     localStorageMock.setItem('sticker-book-v1', JSON.stringify({
       collection: ['c01', 'c02', 'c01'],

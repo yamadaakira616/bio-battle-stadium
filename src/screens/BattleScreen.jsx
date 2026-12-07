@@ -46,6 +46,7 @@ function buildUnit(card, scaleMult, side, index, cardLevel = 1) {
   const stats = getCardStats(card, scaleMult, cardLevel);
   return {
     ...stats,
+    ...(card.bossStats && { ...card.bossStats, maxHp: card.bossStats.hp, bossMove: card.bossMove, spCharge: 60 }),
     uid: `${card.id}-${side}-${index}`,
     side,
     attackAnim: false,
@@ -62,14 +63,16 @@ function shuffle(arr) {
   return a;
 }
 
-export default function BattleScreen({ state, nation, teamCardIds, cardLevels = {}, onBack, onVictory, onDefeat }) {
+export default function BattleScreen({ state, nation, teamCardIds, cardLevels = {}, onBack, onVictory, onDefeat, onBossDefeated }) {
   const [tick, setTick] = useState(0);
   const [phase, setPhase] = useState('intro'); // intro | battle | victory | defeat
   const [speed, setSpeed] = useState(1);
+  const speedRef = useRef(1);
   const [flashColor, setFlashColor] = useState(null);
   const [screenFlash, setScreenFlash] = useState(false);
   const [specialCooldown, setSpecialCooldown] = useState({});
 
+  const wasBossCleared = useRef(Boolean(state.battleProgress?.bossFirstClears?.[nation.id]));
   const gameRef = useRef(null);
   const battleTimerRef = useRef(null);
   const floatIdRef = useRef(0);
@@ -119,7 +122,7 @@ export default function BattleScreen({ state, nation, teamCardIds, cardLevels = 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function getDelay() { return Math.round(1400 / speed); }
+  function getDelay() { return Math.round(1400 / speedRef.current); }
 
   function scheduleTick() {
     clearTimeout(battleTimerRef.current);
@@ -169,6 +172,7 @@ export default function BattleScreen({ state, nation, teamCardIds, cardLevels = 
     }
     if (enemyAlive.length === 0) {
       g.battleOver = true;
+      if (nation.isBoss) onBossDefeated(nation.id, teamCardIds);
       playBattleWin();
       setPhase('victory');
       renderRef.current?.();
@@ -177,11 +181,9 @@ export default function BattleScreen({ state, nation, teamCardIds, cardLevels = 
 
     // Rebuild turn order each round start
     if (g.turnOrder.length === 0 || g.turnIndex >= g.turnOrder.length) {
+      if (g.turnOrder.length) g.round++;
       g.turnOrder = buildTurnOrder(g.playerTeam, g.enemyTeam);
       g.turnIndex = 0;
-      if (g.turnIndex === 0 && g.round > 1) {
-        // nothing extra
-      }
     }
 
     // Find current acting unit
@@ -247,10 +249,11 @@ export default function BattleScreen({ state, nation, teamCardIds, cardLevels = 
       if (attacker.statusTurns <= 0) { attacker.status = null; attacker.statusTurns = 0; }
     }
 
-    // Check if pending special (player triggered)
-    if (g.pendingSpecial && g.pendingSpecial.uid === attacker.uid) {
+    // Bosses use their signature move on their next turn after the gauge fills.
+    const hasQueuedMove = g.pendingSpecial?.uid === attacker.uid;
+    if (hasQueuedMove || (attacker.bossMove && attacker.spCharge >= 100)) {
+      if (hasQueuedMove) g.pendingSpecial = null;
       executeSpecial(attacker, g);
-      g.pendingSpecial = null;
     } else {
       // Normal attack
       const targets = attacker.side === 'player' ? g.enemyTeam : g.playerTeam;
@@ -313,7 +316,7 @@ export default function BattleScreen({ state, nation, teamCardIds, cardLevels = 
   }, [speed]);
 
   function executeSpecial(unit, g) {
-    const move = SPECIAL_MOVES[unit.series];
+    const move = unit.bossMove || SPECIAL_MOVES[unit.series];
     if (!move) return;
 
     const enemies = unit.side === 'player' ? g.enemyTeam : g.playerTeam;
@@ -399,10 +402,9 @@ export default function BattleScreen({ state, nation, teamCardIds, cardLevels = 
   }
 
   function changeSpeed(s) {
+    speedRef.current = s;
     setSpeed(s);
-    // Reschedule with new speed
-    clearTimeout(battleTimerRef.current);
-    battleTimerRef.current = setTimeout(() => doTick(), Math.round(1400 / s));
+    scheduleTick();
   }
 
   const g = gameRef.current;
@@ -464,8 +466,8 @@ export default function BattleScreen({ state, nation, teamCardIds, cardLevels = 
           {nation.team.map(card => (
             <div key={card.id} style={{ textAlign: 'center' }}>
               <div style={{
-                width: 56, height: 56, borderRadius: 12,
-                border: '2px solid #ef4444',
+                width: nation.isBoss ? 132 : 56, height: nation.isBoss ? 132 : 56, borderRadius: 12,
+                border: `2px solid ${nation.color}`,
                 background: 'rgba(0,0,0,0.5)',
                 overflow: 'hidden',
                 boxShadow: '0 0 12px rgba(239,68,68,0.5)',
@@ -486,7 +488,7 @@ export default function BattleScreen({ state, nation, teamCardIds, cardLevels = 
           {nation.emoji} {nation.name}
         </div>
         <div style={{ color: '#94a3b8', fontSize: 14, marginTop: 4 }}>
-          難易度 {'★'.repeat(Math.min(nation.difficulty, 13))}{'☆'.repeat(Math.max(0, 13 - nation.difficulty))}
+          {nation.isBoss ? `必殺技　${nation.team[0].bossMove.name}` : `難易度 ${'★'.repeat(Math.min(nation.difficulty, 13))}${'☆'.repeat(Math.max(0, 13 - nation.difficulty))}`}
         </div>
       </div>
     );
@@ -499,12 +501,13 @@ export default function BattleScreen({ state, nation, teamCardIds, cardLevels = 
     const hpPct = unit.maxHp > 0 ? (unit.hp / unit.maxHp) * 100 : 0;
     const hpColor = hpPct > 60 ? '#22c55e' : hpPct > 30 ? '#fbbf24' : '#ef4444';
     const spPct = unit.spCharge;
+    const portraitSize = unit.bossMove ? 98 : 60;
     const statusMeta = unit.status ? STATUS_META[unit.status] : null;
 
     const myFloats = g.floats.filter(f => f.uid === unit.uid);
 
     return (
-      <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', width: 62 }}>
+      <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', width: portraitSize + 2 }}>
         {/* Floating damage numbers */}
         {myFloats.map(f => (
           <div
@@ -531,8 +534,8 @@ export default function BattleScreen({ state, nation, teamCardIds, cardLevels = 
         {/* Card image container */}
         <div
           style={{
-            width: 60,
-            height: 60,
+            width: portraitSize,
+            height: portraitSize,
             borderRadius: 12,
             overflow: 'hidden',
             position: 'relative',
@@ -592,7 +595,7 @@ export default function BattleScreen({ state, nation, teamCardIds, cardLevels = 
 
         {/* HP bar */}
         <div style={{
-          width: 60, height: 5, background: 'rgba(255,255,255,0.1)',
+          width: portraitSize, height: 5, background: 'rgba(255,255,255,0.1)',
           borderRadius: 3, overflow: 'hidden', marginTop: 3,
         }}>
           <div style={{
@@ -611,7 +614,7 @@ export default function BattleScreen({ state, nation, teamCardIds, cardLevels = 
 
         {/* SP bar */}
         <div style={{
-          width: 60, height: 3, background: 'rgba(59,130,246,0.15)',
+          width: portraitSize, height: 3, background: 'rgba(59,130,246,0.15)',
           borderRadius: 2, overflow: 'hidden', marginTop: 2,
           animation: unit.spCharge >= 100 ? 'spPulse 1s ease-in-out infinite' : 'none',
         }}>
@@ -631,13 +634,13 @@ export default function BattleScreen({ state, nation, teamCardIds, cardLevels = 
           color: '#cbd5e1',
           marginTop: 2,
           textAlign: 'center',
-          maxWidth: 62,
+          maxWidth: portraitSize + 2,
           overflow: 'hidden',
           textOverflow: 'ellipsis',
           whiteSpace: 'nowrap',
           lineHeight: 1.2,
         }}>
-          {unit.name.slice(0, 8)}
+          {unit.bossMove ? unit.name : unit.name.slice(0, 8)}
         </div>
       </div>
     );
@@ -662,7 +665,7 @@ export default function BattleScreen({ state, nation, teamCardIds, cardLevels = 
       ...Object.keys(state.collection || {}),
       ...(state.fusionCollection || []),
     ]);
-    const isFirstClear = !(state.battleProgress?.conquered || []).includes(nation.id);
+    const isFirstClear = nation.isBoss ? !wasBossCleared.current : !(state.battleProgress?.conquered || []).includes(nation.id);
     const allowedSeries = new Set(nation.rewardSeries || ['bio', 'arms', 'armbio', 'corps', 'catsle']);
     const rewardableCards = nation.team.filter(c => allowedSeries.has(c.series));
 
@@ -686,7 +689,7 @@ export default function BattleScreen({ state, nation, teamCardIds, cardLevels = 
             VICTORY
           </div>
           <div style={{ color: '#94a3b8', fontSize: 14, marginBottom: 4 }}>
-            {nation.emoji} {nation.name} を制覇！
+            {nation.emoji} {nation.name} を{nation.isBoss ? '撃破' : '制覇'}！
           </div>
           {isFirstClear ? (
             <div style={{ fontSize: 22, fontWeight: 900, color: '#fbbf24', marginBottom: 20 }}>
@@ -699,9 +702,9 @@ export default function BattleScreen({ state, nation, teamCardIds, cardLevels = 
           )}
 
           {/* カード選択（初回クリア時のみ） */}
-          {!isFirstClear ? (
+          {nation.isBoss || !isFirstClear ? (
             <button
-              onClick={() => onVictory(nation.id, teamCardIds, 0, null)}
+              onClick={nation.isBoss ? onBack : () => onVictory(nation.id, teamCardIds, 0, null)}
               style={{
                 padding: '14px 32px', borderRadius: 16, border: 'none', cursor: 'pointer',
                 background: 'linear-gradient(180deg, #f59e0b, #b45309)',

@@ -62,6 +62,7 @@ export default function App() {
     pullGacha,
     updateBookPage,
     updateBattleProgress,
+    recordBossVictory,
     saveBattleTeam,
     upgradeCard,
     addCardToCollection,
@@ -175,6 +176,7 @@ export default function App() {
           state={state}
           onBack={() => setScreen(SCREEN.HOME)}
           onPull={pullGacha}
+          onBattle={() => setScreen(SCREEN.BATTLE_MAP)}
         />
       );
 
@@ -222,6 +224,7 @@ export default function App() {
           teamCardIds={battleTeam}
           cardLevels={state.cardLevels || {}}
           onBack={() => setScreen(SCREEN.BATTLE_MAP)}
+          onBossDefeated={recordBossVictory}
           onVictory={(nationId, teamIds, reward, rewardCardId) => {
             addCoins(reward);
             updateBattleProgress(nationId, teamIds);

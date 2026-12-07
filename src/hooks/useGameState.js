@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { DUPLICATE_COINS, LEGENDARY_DUPLICATE_COINS } from '../data/stickers.js';
 import { GACHA_COST } from '../utils/gameLogic.js';
 import { getLevelUpCost, MAX_CARD_LEVEL } from '../utils/battleEngine.js';
+import { BOSS_ARENAS } from '../data/bossArenas.js';
 import { FUSIONS } from '../data/fusions.js';
 import { normalizeAttendance, recordVisit, claimLoginBonus, normalizeFirstClears, saveLevelResult } from '../utils/attendance.js';
 import { dateKey, emptyLearning, normalizeLearning, recordLearningSession, recordGradedWorksheet, claimLearningMission } from '../utils/learning.js';
@@ -25,6 +26,7 @@ const DEFAULT_STATE = {
   bookPages: [[], [], [], [], []],
   battleProgress: {
     conquered: [],
+    bossFirstClears: {},
     teamIds: [],
   },
   cardLevels: {},
@@ -160,8 +162,6 @@ export function useGameState() {
     });
   }
 
-  const pullGachaResultRef = useRef(null);
-
   const attemptFusionResultRef = useRef(null);
 
   function attemptFusion(cardId1, cardId2) {
@@ -205,28 +205,19 @@ export function useGameState() {
   }
 
   function pullGacha(sticker) {
-    pullGachaResultRef.current = null;
+    if (state.coins < GACHA_COST) return null;
+    const duplicateBonus = sticker.legendary ? LEGENDARY_DUPLICATE_COINS : DUPLICATE_COINS;
+    const isNew = !(state.collection[sticker.id] > 0);
     setState(s => {
-      const isNew = !(sticker.id in s.collection);
-      const newCount = (s.collection[sticker.id] || 0) + 1;
-      if (isNew) {
-        pullGachaResultRef.current = { isNew: true, coinBonus: 0 };
-        return {
-          ...s,
-          coins: Math.max(0, s.coins - GACHA_COST),
-          collection: { ...s.collection, [sticker.id]: 1 },
-        };
-      } else {
-        const bonus = sticker.legendary ? LEGENDARY_DUPLICATE_COINS : DUPLICATE_COINS;
-        pullGachaResultRef.current = { isNew: false, coinBonus: bonus };
-        return {
-          ...s,
-          coins: Math.max(0, s.coins - GACHA_COST) + bonus,
-          collection: { ...s.collection, [sticker.id]: newCount },
-        };
-      }
+      if (s.coins < GACHA_COST) return s;
+      const previousCount = s.collection[sticker.id] || 0;
+      return {
+        ...s,
+        coins: s.coins - GACHA_COST + (previousCount > 0 ? duplicateBonus : 0),
+        collection: { ...s.collection, [sticker.id]: previousCount + 1 },
+      };
     });
-    return pullGachaResultRef.current;
+    return { isNew, coinBonus: isNew ? 0 : duplicateBonus };
   }
 
   function updateBookPage(pageIndex, placed) {
@@ -238,10 +229,28 @@ export function useGameState() {
     });
   }
 
+  function recordBossVictory(bossId, teamIds) {
+    const boss = BOSS_ARENAS.find(arena => arena.id === bossId);
+    if (!boss) return;
+    const clearedOn = dateKey();
+    setState(s => {
+      const progress = s.battleProgress || {};
+      if (progress.bossFirstClears?.[boss.id]) return s;
+      return {
+        ...s, coins: s.coins + boss.reward,
+        battleProgress: {
+          ...progress, teamIds,
+          bossFirstClears: { ...progress.bossFirstClears, [boss.id]: clearedOn },
+        },
+      };
+    });
+  }
+
   function updateBattleProgress(nationId, teamIds) {
     setState(s => ({
       ...s,
       battleProgress: {
+        ...s.battleProgress,
         conquered: (s.battleProgress?.conquered || []).includes(nationId)
           ? (s.battleProgress?.conquered || [])
           : [...(s.battleProgress?.conquered || []), nationId],
@@ -286,7 +295,7 @@ export function useGameState() {
     finishLearning, finishWorksheet, claimMission, toggleSound, claimLogin,
     addCoins, spendCoins, levelUp, saveStars,
     updateBestCombo, incLevelPlayCount, pullGacha, updateBookPage,
-    updateBattleProgress, saveBattleTeam, upgradeCard, addCardToCollection,
+    updateBattleProgress, recordBossVictory, saveBattleTeam, upgradeCard, addCardToCollection,
     attemptFusion,
   };
 }

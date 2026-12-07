@@ -1,0 +1,46 @@
+.boss-arenas {
+  margin: 14px 16px 4px;
+}
+.boss-arenas__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 8px;
+  gap: 12px;
+}
+.boss-arenas__head h2 { font-weight: 900; color: #f1f5f9; }
+.boss-arenas__head span { color: #cbd5e1; font-size: 12px; }
+.boss-arenas__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0,1fr));
+  gap: 8px;
+}
+.boss-arenas__card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px;
+  text-align: left;
+  border: 1px solid var(--guardian-color);
+  border-radius: 14px;
+  background: linear-gradient(120deg,#223349,#101a2a);
+  color: #fff;
+}
+.boss-arenas__card:not(:disabled):hover,
+.boss-arenas__card:focus-visible { outline: 2px solid var(--guardian-color); outline-offset: 1px; }
+.boss-arenas__card:disabled { border-color: #354357; background: #101824; }
+.boss-arenas__card img {
+  width: clamp(42px,10vw,78px); aspect-ratio: 1; flex-shrink: 0;
+  object-fit: cover; border-radius: 8px;
+}
+.boss-arenas__card:disabled img { filter: saturate(.65); }
+.boss-arenas__card span { min-width: 0; }
+.boss-arenas__card small, .boss-arenas__card b, .boss-arenas__card strong { display: block; line-height: 1.35; }
+.boss-arenas__card small { color: var(--guardian-color); font-size: 10px; }
+.boss-arenas__card b { font-size: clamp(11px,2.6vw,15px); font-weight: 800; margin: 2px 0; }
+.boss-arenas__card strong { color: #d6e2ef; font-size: 10px; }
+@media (max-width: 370px) {
+  .boss-arenas__card { gap: 5px; padding: 5px; }
+  .boss-arenas__card img { width: 35px; }
+}

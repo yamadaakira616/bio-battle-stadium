@@ -1,8 +1,11 @@
+import { BOSS_ARENAS } from '../data/bossArenas.js';
+import './boss-arenas.css';
 import { NATIONS } from '../data/nations.js';
 
 export default function BattleMapScreen({ state, onBack, onSelectNation }) {
   const conquered = state.battleProgress?.conquered || [];
   const nextIndex = conquered.length;
+  const bossClears = state.battleProgress?.bossFirstClears || {};
 
   return (
     <div
@@ -30,6 +33,31 @@ export default function BattleMapScreen({ state, onBack, onSelectNation }) {
           <span style={{ fontSize: 13, fontWeight: 800, color: '#fcd34d' }}>{state.coins}</span>
         </div>
       </div>
+
+      <section className="boss-arenas" aria-labelledby="boss-arenas-heading">
+        <div className="boss-arenas__head">
+          <h2 id="boss-arenas-heading">四大ボスに挑戦</h2>
+          <span>{BOSS_ARENAS.filter(boss => bossClears[boss.id]).length} / {BOSS_ARENAS.length} 体撃破</span>
+        </div>
+        <div className="boss-arenas__grid">
+          {BOSS_ARENAS.map((boss, index) => {
+            const clearedOn = bossClears[boss.id];
+            const locked = !clearedOn && index > 0 && !bossClears[BOSS_ARENAS[index - 1].id];
+            return (
+              <button type="button" key={boss.id} className="boss-arenas__card"
+                style={{ '--guardian-color': boss.color }} disabled={locked}
+                onClick={() => onSelectNation(boss)}>
+                <img src={boss.team[0].imagePath} alt="" width="64" height="64" />
+                <span>
+                  <small>{boss.habitat}</small>
+                  <b>{boss.name}</b>
+                  <strong>{clearedOn ? `初撃破 ${clearedOn.replaceAll('-', '/')}・再戦` : locked ? '前のボスを倒すと解放' : `挑戦する・初回 ${boss.reward} 🪙`}</strong>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
 
       {/* Progress */}
       <div className="px-4 py-3">
@@ -188,7 +216,7 @@ export default function BattleMapScreen({ state, onBack, onSelectNation }) {
               世界征服完了！
             </div>
             <div style={{ fontSize: 13, color: '#64748b' }}>
-              全8カ国を制覇した！あなたは最強の王者だ！
+              全{NATIONS.length}カ国を制覇した！あなたは最強の王者だ！
             </div>
           </div>
         )}
