@@ -1,0 +1,90 @@
+.battle-arena {
+  --arena-line: #3b5059;
+  max-width: 1060px; margin: 0 auto; padding: 0 0 18px; min-width: 0; overflow: hidden;
+  border: 1px solid var(--arena-line); border-radius: 16px;
+  background: linear-gradient(150deg, #172634, #101d22 70%); color: #f5f5e8;
+  box-shadow: 0 16px 38px #0711156b;
+}
+.battle-toolbar { display: flex; align-items: center; gap: 10px; padding: 7px 14px; background: #14212a; border-bottom: 1px solid var(--arena-line); }
+.battle-toolbar h1 { min-width: 0; flex: 1; font-size: clamp(.96rem,2vw,1.32rem); line-height: 1.22; font-weight: 850; }
+.arena-back, .battle-speeds button {
+  display: inline-grid; place-items: center; min-width: 36px; min-height: 36px;
+  color: #e5eae5; border-radius: 8px; font-weight: 750;
+}
+.arena-back { width: 40px; border: 1px solid var(--arena-line); background: #243641; }
+.battle-round { font-size: .76rem; color: #d0dcd8; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.battle-speeds { display: flex; padding: 2px; background: #07151c; border-radius: 9px; }
+.battle-speeds button { font-size: .82rem; }
+.battle-speeds button[aria-pressed="true"] { color: #102024; background: #abe5db; }
+.battle-roster { padding: 8px clamp(8px,2vw,24px) 10px; }
+.battle-roster-heading { display: flex; align-items: baseline; gap: 10px; margin: 0 0 6px; color: #e2eeed; }
+.battle-roster-heading strong { font-size: .88rem; }
+.battle-roster-heading > span { font-size: .76rem; color: #baccce; }
+.battle-units { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 6px; }
+.battle-unit {
+  --side: #f6aa88;
+  display: flex; gap: 8px; align-items: center; min-width: 0; padding: 4px;
+  background: #17272e; border: 1px solid #435661; border-radius: 9px; text-align: start; color: #edf3ec;
+}
+.battle-unit:disabled { color: #edf3ec; opacity: 1; }
+.battle-unit[data-side="player"] { --side: #7cddd3; }
+.battle-unit[data-out] { opacity: .53; filter: grayscale(1); }
+.battle-unit[aria-pressed="true"] { border-color: #ffcc79; background: #423526; box-shadow: inset 0 0 0 1px #ffcc7990; }
+.battle-unit[data-ready] { border-color: #a5f2bb; background: #164b40; }
+.battle-unit[data-ready] .battle-move-name { color: #cbffe0; font-weight: 900; }
+.battle-unit-art { position: relative; flex: 0 0 auto; width: clamp(32px,4.1vw,52px); aspect-ratio: 1; border-radius: 5px; overflow: hidden; background: #19292e; }
+.battle-unit-art img { width: 100%; height: 100%; object-fit: cover; }
+.battle-ailment, .battle-lock { position: absolute; bottom: 0; right: 0; background: #17232b; font-size: 10px; padding: 1px 4px; color: #ffe19b; }
+.battle-ailment { top: 0; bottom: auto; }
+.battle-unit-info { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.battle-unit-name, .battle-move-name { font-size: .72rem; font-weight: 750; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.battle-hp-meter, .battle-sp-meter { display: block; height: 4px; overflow: hidden; border-radius: 2px; background: #38474d; }
+.battle-hp-meter i, .battle-sp-meter i { height: 100%; display: block; background: var(--side); transition: width .22s; }
+.battle-sp-meter { height: 3px; }
+.battle-sp-meter i { background: #c1afff; }
+.battle-hp-value, .battle-move-name { font-size: .68rem; line-height: 1.15; font-variant-numeric: tabular-nums; color: #daeadf; }
+.boss-roster { display: block; }
+.boss-roster .battle-unit { width: 100%; background: linear-gradient(90deg, #39424c, #182733); }
+.boss-roster .battle-unit-art { width: 45px; }
+.battle-arena .battle-stage-wrap { position: relative; }
+.battle-warning {
+  position: absolute; bottom: 0; left: 0; right: 0; z-index: 4; display: flex; align-items: center; justify-content: center;
+  gap: clamp(12px,4vw,44px); padding: 6px 12px; border-top: 2px solid #ffc47a;
+  color: #fff3d9; background: linear-gradient(100deg,#472921fa,#3e2723fc);
+}
+.battle-warning[data-guarded="true"] { color: #cbffff; border-color: #86e5da; background: #173d44fa; }
+.battle-warning span, .battle-warning strong { display: block; }
+.battle-warning span { font-size: .7rem; color: #fff; }
+.battle-warning strong { font-size: 1.05rem; line-height: 1.3; }
+.battle-warning button, .battle-intro button { min-height: 44px; padding: 7px 18px; border-radius: 9px; color: #241a12; background: #ffd38c; font-weight: 850; }
+.battle-warning button:disabled { color: #072a32; background: #99d9e0; }
+.battle-intro { padding-bottom: 18px; text-align: center; }
+.battle-intro .clash-stage { height: clamp(200px,32svh,340px); }
+.battle-intro p { margin: 14px 12px 10px; font-size: .88rem; }
+.battle-intro button { display: inline-flex; gap: 8px; align-items: center; background: #a5e5d2; }
+.arena-history { min-height: 3.9em; margin: 2px clamp(8px,2vw,24px) 0; padding: 7px 10px; border-left: 2px solid #6c9190; color: #adbec4; font-size: .74rem; line-height: 1.4; list-style: none; }
+.arena-history li:first-child { color: #f2f3df; font-weight: 750; }
+@keyframes victoryPop { from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: none; } }
+@keyframes confettiFall { to { transform: translateY(110vh) rotate(380deg); opacity: 0; } }
+@media (max-width: 800px) {
+  .battle-unit { flex-direction: column; align-items: stretch; gap: 3px; }
+  .battle-unit-art { width: min(100%,52px); align-self: center; }
+  .boss-roster .battle-unit { flex-direction: row; align-items: center; gap: 8px; }
+}
+@media (max-width: 600px) {
+  .base-main:has(.battle-arena) { padding: 5px 4px 16px; }
+  .battle-arena { border-radius: 11px; }
+  .battle-toolbar { gap: 5px; padding: 5px; }
+  .battle-speeds button { min-width: 29px; min-height: 36px; }
+  .battle-roster { padding: 6px; }
+  .battle-units { gap: 3px; }
+  .battle-unit { padding: 3px; }
+  .battle-roster-heading { gap: 6px; margin-bottom: 4px; }
+  .battle-unit-art { width: min(100%,38px); }
+  .battle-unit-name { font-size: .62rem; }
+  .battle-round { max-width: 5em; font-size: .65rem; }
+  .arena-history { font-size: .7rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .battle-arena *, .battle-arena *::after, .battle-arena *::before { animation-duration: .001ms !important; transition: none !important; }
+}

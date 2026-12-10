@@ -139,3 +139,50 @@ export const SPECIAL_MOVES = {
   'legendary-corps':  { name: '神話軍団降臨',   emoji: '🌊', desc: '全体3倍',         type: 'aoe',        mult: 3.0 },
   'legendary-catsle': { name: '創世の審判',     emoji: '✨', desc: '4倍+回復40',      type: 'heal',       mult: 4.0 },
 };
+
+// Resolve each affected unit once so the scoreboard and the arena show the same hit.
+export function applyBattleDamage(target, damage) {
+  const lost = Math.min(target.hp, damage);
+  target.hp -= lost;
+  target.alive = target.hp > 0;
+  return lost;
+}
+
+export function resolveBattleMove(attacker, move, opponents, allies, guarded = false) {
+  const alive = opponents.filter(unit => unit.alive);
+  if (!alive.length) return null;
+  let targets;
+  switch (move.type) {
+    case 'aoe':
+    case 'aoe_poison':
+      targets = alive;
+      break;
+    case 'multi':
+      for (let i = alive.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [alive[i], alive[j]] = [alive[j], alive[i]];
+      }
+      targets = alive.slice(0, 3);
+      break;
+    case 'single':
+      targets = [alive.reduce((a, b) => a.hp > b.hp ? a : b)];
+      break;
+    default:
+      targets = [alive[Math.floor(Math.random() * alive.length)]];
+  }
+  let amount = 0;
+  for (const target of targets) {
+    const raw = Math.round(calcDamage(attacker, target) * move.mult);
+    amount += applyBattleDamage(target, guarded ? Math.max(1, Math.ceil(raw / 2)) : raw);
+    if (target.alive && (move.type === 'burn' || move.type === 'aoe_poison')) {
+      target.status = move.type === 'burn' ? 'burn' : 'poison';
+      target.statusTurns = 3;
+    }
+  }
+  if (move.type === 'heal') {
+    allies.filter(unit => unit.alive).forEach(unit => {
+      unit.hp = Math.min(unit.maxHp, unit.hp + (attacker.series === 'legendary-catsle' ? 40 : 20));
+    });
+  }
+  return { target: targets[0], targets: targets.length, amount, defeated: targets.some(target => !target.alive) };
+}

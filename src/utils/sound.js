@@ -1,8 +1,13 @@
 let soundEnabled = false;
-let stopGachaSound = null;
+const gachaChannel = { stop: null };
+const battleChannel = { stop: null };
+const warningChannel = { stop: null };
 export function setSoundEnabled(value) {
   soundEnabled = !!value;
-  if (!soundEnabled) stopGachaSound?.();
+  if (!soundEnabled) {
+    gachaChannel.stop?.();
+    stopBattleSound();
+  }
 }
 let ctx = null;
 function getCtx() {
@@ -102,8 +107,8 @@ function getWindBuffer(context) {
   return windBuffer;
 }
 
-function playGachaScore(compose) {
-  stopGachaSound?.();
+function playScore(channel, compose) {
+  channel.stop?.();
   if (!soundEnabled) return () => {};
   let stop;
   try {
@@ -117,12 +122,12 @@ function playGachaScore(compose) {
     stop = () => {
       if (stopped) return;
       stopped = true;
-      if (stopGachaSound === stop) stopGachaSound = null;
+      if (channel.stop === stop) channel.stop = null;
       const now = context.currentTime;
       bus.gain.setTargetAtTime(0, now, .005);
       voices.forEach(source => source.stop(now + .025));
     };
-    stopGachaSound = stop;
+    channel.stop = stop;
 
     function voice(source, output, when, duration, gain, attack) {
       const envelope = context.createGain();
@@ -141,7 +146,7 @@ function playGachaScore(compose) {
         voices.delete(source);
         if (!voices.size) {
           bus.disconnect();
-          if (stopGachaSound === stop) stopGachaSound = null;
+          if (channel.stop === stop) channel.stop = null;
         }
       };
       source.start(start);
@@ -179,7 +184,7 @@ function playGachaScore(compose) {
 export function playGachaOpen(durationMs = 3150) {
   const span = durationMs / 1000;
   const root = GACHA_MOTIFS.normal.notes[0];
-  return playGachaScore((note, wind) => {
+  return playScore(gachaChannel, (note, wind) => {
     // Charge, open the gate, then leave a short breath before the impact.
     note(0, span * .47, 'sine', root / 6, root / 3, .22, span * .30);
     [0, .12, .23, .32, .39].forEach((beat, i) => {
@@ -197,7 +202,7 @@ export function playGachaOpen(durationMs = 3150) {
 export function playGachaReveal(theme = 'normal', stars) {
   const { wave, notes, beats, slide, tail } = GACHA_MOTIFS[theme] || GACHA_MOTIFS.normal;
   const phrase = RARITY_PHRASES[stars];
-  return playGachaScore((note, wind) => {
+  return playScore(gachaChannel, (note, wind) => {
     note(0, .30, 'sine', 155, 52, .27);
     wind(0, .24, 2500, 710, .18, .018);
     const motifLength = beats[beats.length - 1] + tail;
@@ -219,33 +224,103 @@ export function playGachaReveal(theme = 'normal', stars) {
 }
 
 // ===== バトル音 =====
+// The short sweep leads into the impact. The midrange harmonic keeps the
+// strike audible on a phone speaker even when it cannot reproduce the bass.
+const BATTLE_IMPACTS = {
+  hit(note, wind) {
+    wind(0, .075, 700, 3400, .16, .035);
+    note(.035, .16, 'triangle', 210, 72, .29, .004);
+    wind(.038, .08, 2400, 450, .20, .003);
+    note(.04, .09, 'sine', 470, 245, .115, .004);
+  },
+  critical(note, wind) {
+    wind(0, .105, 1100, 3700, .22, .045);
+    note(.042, .22, 'triangle', 240, 52, .32, .004);
+    wind(.043, .13, 4200, 500, .22, .003);
+    note(.045, .17, 'sine', 1330, 1030, .13, .003);
+    note(.12, .23, 'sine', 1750, 1600, .09);
+  },
+  special(note, wind) {
+    note(0, .14, 'triangle', 245, 755, .15, .035);
+    wind(.015, .13, 450, 3400, .18, .065);
+    note(.095, .26, 'triangle', 228, 82, .29, .004);
+    wind(.10, .20, 2900, 540, .23, .005);
+    note(.115, .22, 'sine', 554, 661, .11);
+    note(.18, .25, 'sine', 831, 988, .085);
+  },
+  boss(note, wind) {
+    note(0, .16, 'sawtooth', 95, 158, .10, .035);
+    wind(0, .19, 230, 1600, .22, .09);
+    note(.095, .34, 'triangle', 190, 52, .32, .004);
+    wind(.10, .30, 2350, 260, .28, .005);
+    note(.105, .22, 'sine', 415, 114, .15, .004);
+    note(.24, .27, 'triangle', 115, 60, .16, .006);
+  },
+  guard(note, wind) {
+    wind(0, .055, 2400, 950, .16, .004);
+    note(0, .13, 'triangle', 225, 107, .21, .003);
+    note(.008, .24, 'sine', 785, 773, .16, .003);
+    note(.012, .18, 'sine', 1215, 1170, .08, .004);
+    note(.105, .23, 'sine', 990, 1047, .09);
+  },
+};
+
+export function stopBattleSound() {
+  battleChannel.stop?.();
+  warningChannel.stop?.();
+}
+
+export function playBattleImpact(kind = 'hit') {
+  if (kind === 'guard' || kind === 'boss') warningChannel.stop?.();
+  return playScore(battleChannel, BATTLE_IMPACTS[kind] ?? BATTLE_IMPACTS.hit);
+}
+
+export function playBattleWarning() {
+  return playScore(warningChannel, (note) => {
+    // Two rising pulses, separated by a breath, announce the guard window.
+    for (const beat of [0, .19]) {
+      note(beat, .12, 'triangle', 294, 415, .16, .014);
+      note(beat + .009, .115, 'sine', 588, 830, .075);
+    }
+  });
+}
+
 export function playBattleAttack() {
-  // 剣の振り音（ノイズ風）
-  tone(200, 'sawtooth', 0.15, 0, 0.08);
-  tone(300, 'sawtooth', 0.1, 0.03, 0.1);
+  return playScore(battleChannel, (_, wind) => wind(0, .12, 430, 2800, .18, .05));
 }
-export function playBattleHit() {
-  // 打撃音
-  tone(100, 'square', 0.3, 0, 0.05);
-  tone(150, 'sawtooth', 0.2, 0.02, 0.1);
+
+export function playBattleHit() { return playBattleImpact('hit'); }
+export function playBattleCritical() { return playBattleImpact('critical'); }
+function playBattleEnding(melody) {
+  stopBattleSound();
+  return playScore(battleChannel, note => {
+    for (const [hz, wave, gain, start, duration] of melody) {
+      note(start, duration, wave, hz, hz, gain, .005);
+    }
+  });
 }
-export function playBattleCritical() {
-  // クリティカル（高音インパクト）
-  tone(1200, 'sine', 0.3, 0, 0.05);
-  tone(880, 'square', 0.25, 0.04, 0.1);
-  tone(440, 'sawtooth', 0.2, 0.08, 0.15);
-}
+
 export function playBattleWin() {
-  [[523,'sine',0.35,0,0.2],[659,'sine',0.35,0.15,0.2],[784,'sine',0.35,0.3,0.2],
-   [1047,'sine',0.4,0.45,0.3],[1319,'sine',0.4,0.65,0.3],[1047,'triangle',0.3,0.85,0.5]]
-    .forEach(([f,t,v,s,d]) => tone(f,t,v,s,d));
+  return playBattleEnding([
+    [523, 'sine', .35, 0, .2], [659, 'sine', .35, .15, .2], [784, 'sine', .35, .3, .2],
+    [1047, 'sine', .4, .45, .3], [1319, 'sine', .4, .65, .3], [1047, 'triangle', .3, .85, .5],
+  ]);
 }
+
 export function playBattleLose() {
-  [[392,'sine',0.25,0,0.4],[330,'sine',0.25,0.3,0.4],[261,'sine',0.3,0.6,0.6]]
-    .forEach(([f,t,v,s,d]) => tone(f,t,v,s,d));
+  return playBattleEnding([
+    [392, 'sine', .25, 0, .4], [330, 'sine', .25, .3, .4], [261, 'sine', .3, .6, .6],
+  ]);
 }
+
 export function playBattleStart() {
-  tone(440, 'triangle', 0.2, 0, 0.1);
-  tone(660, 'triangle', 0.25, 0.1, 0.15);
-  tone(880, 'triangle', 0.3, 0.22, 0.25);
+  stopBattleSound();
+  return playScore(battleChannel, (note, wind) => {
+    wind(0, .35, 320, 2400, .22, .14);
+    note(.02, .21, 'triangle', 147, 74, .20, .004);
+    for (const [i, hz] of [294, 370, 440].entries()) {
+      note(.12 + i * .095, .25, 'triangle', hz * .97, hz, .15);
+    }
+    note(.32, .32, 'sine', 587, 587, .11);
+  });
 }
