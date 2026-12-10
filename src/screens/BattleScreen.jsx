@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { STICKERS } from '../data/stickers.js';
 import { FUSIONS } from '../data/fusions.js';
 import { applyBattleDamage, calcDamage, getCardStats, isCritical, resolveBattleMove, SPECIAL_MOVES, STATUS_DAMAGE } from '../utils/battleEngine.js';
-import { playBattleImpact, playBattleWarning, playBattleWin, playBattleLose, playBattleStart, stopBattleSound } from '../utils/sound.js';
+import { BATTLE_IMPACT_MS, playBattleImpact, playBattleWarning, playBattleWin, playBattleLose, playBattleStart, stopBattleSound } from '../utils/sound.js';
 import BattleImpactStage from '../components/BattleImpactStage.jsx';
 import Icon from '../components/Icon.jsx';
 import './battle-arena.css';
@@ -310,7 +310,7 @@ function TeamRow({ team, side, focus, isBoss, onSelect, locked }) {
   );
 }
 
-export default function BattleScreen({ state, nation, teamCardIds, cardLevels = {}, onBack, onVictory, onDefeat, onBossDefeated }) {
+export default function BattleScreen({ state, nation, teamCardIds, cardLevels = {}, onSound, onBack, onVictory, onDefeat, onBossDefeated }) {
   const [g] = useState(() => createBattle(state, nation, teamCardIds, cardLevels));
   const [phase, setPhase] = useState('intro');
   const [, setFrame] = useState(0);
@@ -332,7 +332,9 @@ export default function BattleScreen({ state, nation, teamCardIds, cardLevels = 
 
   function schedule(delay = Math.round(1400 / speedRef.current)) {
     clearTimeout(timer.current);
-    timer.current = setTimeout(runTurn, delay);
+    // Let the final impact resolve before the results cover the stage, even at 3x.
+    const isFinisher = g.event?.defeated && (!g.enemyTeam.some(u => u.alive) || !g.playerTeam.some(u => u.alive));
+    timer.current = setTimeout(runTurn, isFinisher ? Math.max(delay, 700) : delay);
   }
 
   function startBattle() {
@@ -349,8 +351,9 @@ export default function BattleScreen({ state, nation, teamCardIds, cardLevels = 
   }
 
   function impact(kind, attacker, label, hit) {
-    g.event = { id: ++g.sequence, side: attacker.side, kind, attacker, label, ...hit };
-    playBattleImpact(kind);
+    const impactMs = BATTLE_IMPACT_MS[kind];
+    g.event = { id: ++g.sequence, side: attacker.side, kind, attacker, label, impactMs, ...hit };
+    playBattleImpact(kind, { bossId: attacker.bossMove ? attacker.id : undefined, side: attacker.side, knockout: hit.defeated, impactMs });
     log(`${attacker.name} の ${label}！ ${hit.targets > 1 ? hit.targets + '体に合計' : hit.target.name + 'に'}${hit.amount}ダメージ${kind === 'guard' ? '（ガード成功）' : ''}`);
     clearFallenFocus();
   }
@@ -417,8 +420,8 @@ export default function BattleScreen({ state, nation, teamCardIds, cardLevels = 
           clearFallenFocus();
         }
         if (unit.alive && unit.bossMove && unit.spCharge >= 100) {
-          g.windup = { boss: unit, guarded: false };
-          playBattleWarning();
+          g.event = null;
+          g.windup = { boss: unit, guarded: false, stopWarning: playBattleWarning(unit.id) };
           refresh();
           schedule(GUARD_WINDOW_MS);
           return;
@@ -434,6 +437,7 @@ export default function BattleScreen({ state, nation, teamCardIds, cardLevels = 
     if (phase !== 'battle' || g.over || !unit.alive || unit.spCharge < 100) return;
     special(unit);
     if (g.windup && !g.windup.boss.alive) {
+      g.windup.stopWarning?.();
       g.windup = null;
       schedule();
     } else if (!g.windup) {
@@ -468,9 +472,15 @@ export default function BattleScreen({ state, nation, teamCardIds, cardLevels = 
     <div className="battle-arena" ref={arena} data-phase={phase} style={{ '--arena-accent': nation.color }}>
       <header className="battle-toolbar">
         <button type="button" className="arena-back" onClick={onBack} aria-label="バトルマップに戻る"><Icon name="back" size={20} /></button>
-        <h1>{nation.name}</h1>
+        <div className="battle-heading">
+          <h1>{nation.name}</h1>
+          {phase === 'battle' && <span className="battle-round">第{Math.max(g.round, 1)}ラウンド</span>}
+        </div>
+        <button type="button" className="battle-sound" aria-label="効果音" aria-pressed={!!state.soundEnabled} onClick={onSound}>
+          <Icon name={state.soundEnabled ? 'sound' : 'mute'} size={17} />
+          <span>音 {state.soundEnabled ? 'ON' : 'OFF'}</span>
+        </button>
         {phase === 'battle' && <>
-          <span className="battle-round">第{Math.max(g.round, 1)}ラウンド</span>
           <div className="battle-speeds" role="group" aria-label="バトルの速さ">
             {[1, 2, 3].map(value => <button type="button" key={value} aria-pressed={value === speed} onClick={() => changeSpeed(value)}>{value}x</button>)}
           </div>
@@ -484,9 +494,10 @@ export default function BattleScreen({ state, nation, teamCardIds, cardLevels = 
         </div>
       ) : <>
         <TeamRow side="enemy" team={g.enemyTeam} isBoss={nation.isBoss} focus={g.focus} onSelect={focusEnemy} locked={g.over} />
-        <div className="battle-stage-wrap">
-          <BattleImpactStage event={g.windup ? null : g.event} player={player} enemy={enemy} nation={nation} />
+        <div className="battle-stage-wrap" data-warning={g.windup ? (g.windup.guarded ? 'guarded' : 'incoming') : undefined}>
+          <BattleImpactStage event={g.event} player={player} enemy={enemy} nation={nation} />
           {g.windup && <div className="battle-warning" role="group" aria-label="ボスの大技予告" data-guarded={g.windup.guarded}>
+            <span aria-hidden="true" className="battle-guard-clock" style={{ animationDuration: `${GUARD_WINDOW_MS}ms` }} />
             <div role="status"><span>{g.windup.guarded ? '防御態勢' : 'ボスの大技が来る！'}</span><strong>{g.windup.boss.bossMove.name}</strong></div>
             <button type="button" disabled={g.windup.guarded} onClick={guard}>{g.windup.guarded ? 'ガード中' : 'ガードする'}</button>
           </div>}

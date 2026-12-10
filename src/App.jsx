@@ -7,7 +7,7 @@ import HundredAbacusScreen from "./screens/HundredAbacusScreen.jsx";
 import WorksheetScreen from "./screens/WorksheetScreen.jsx";
 import QuestScreen from "./screens/QuestScreen.jsx";
 import RecordsScreen from "./screens/RecordsScreen.jsx";
-import { setSoundEnabled } from "./utils/sound";
+import { setSoundEnabled, unlockSound } from "./utils/sound";
 import "./adventure.css";
 import LevelSelectScreen from "./screens/LevelSelectScreen.jsx";
 import GameScreen from "./screens/GameScreen.jsx";
@@ -72,10 +72,17 @@ export default function App() {
   useEffect(() => {
     setSoundEnabled(state.soundEnabled);
   }, [state.soundEnabled]);
+
   useEffect(() => {
     window.scrollTo(0, 0);
     document.getElementById("main-content")?.focus({ preventScroll: true });
   }, [screen]);
+  function changeSound() {
+    const enabled = !state.soundEnabled;
+    setSoundEnabled(enabled);
+    if (enabled) unlockSound();
+    toggleSound();
+  }
   function navigate(next) {
     setScreen(next);
     if (next === "LEARN") {
@@ -208,6 +215,7 @@ export default function App() {
           nation={selectedNation}
           onBack={() => setScreen(SCREEN.BATTLE_MAP)}
           onConfirm={(teamIds) => {
+            unlockSound();
             saveBattleTeam(teamIds);
             setBattleTeam(teamIds);
             setScreen(SCREEN.BATTLE);
@@ -223,6 +231,7 @@ export default function App() {
           nation={selectedNation}
           teamCardIds={battleTeam}
           cardLevels={state.cardLevels || {}}
+          onSound={changeSound}
           onBack={() => setScreen(SCREEN.BATTLE_MAP)}
           onBossDefeated={recordBossVictory}
           onVictory={(nationId, teamIds, reward, rewardCardId) => {
@@ -232,8 +241,10 @@ export default function App() {
             setScreen(SCREEN.BATTLE_MAP);
           }}
           onDefeat={(action) => {
-            if (action === "retry") setBattleKey((k) => k + 1);
-            else if (action === "changeTeam") setScreen(SCREEN.TEAM_SELECT);
+            if (action === "retry") {
+              unlockSound();
+              setBattleKey((k) => k + 1);
+            } else if (action === "changeTeam") setScreen(SCREEN.TEAM_SELECT);
             else setScreen(SCREEN.BATTLE_MAP);
           }}
         />
@@ -255,7 +266,7 @@ export default function App() {
       screen={screen}
       state={state}
       onNavigate={navigate}
-      onSound={toggleSound}
+      onSound={changeSound}
     >
       {content}
       <WorksheetScreen

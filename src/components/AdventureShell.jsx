@@ -69,7 +69,7 @@ export default function AdventureShell({
           <p>1日5問から、冒険をはじめよう。</p>
         </div>
         <div className="sidebar-version">
-          <span className="live-dot" /> ADVENTURE UPDATE <b>2.5.0</b>
+          <span className="live-dot" /> ADVENTURE UPDATE <b>2.5.1</b>
         </div>
       </aside>
       <div className="base-body">
@@ -84,7 +84,7 @@ export default function AdventureShell({
               <span>◈</span> {state.coins.toLocaleString()}
               <small>コイン</small>
             </span>}
-            <button
+            {screen !== "BATTLE" && <button
               className="sound-button"
               onClick={onSound}
               aria-label={
@@ -92,7 +92,7 @@ export default function AdventureShell({
               }
             >
               <Icon name={state.soundEnabled ? "sound" : "mute"} />
-            </button>
+            </button>}
             <span className="rank-avatar" title={`冒険ランク ${rank}`}>
               {String(rank).padStart(2, "0")}
             </span>

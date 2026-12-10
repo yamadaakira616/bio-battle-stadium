@@ -4,6 +4,7 @@ import BattleScreen from '../screens/BattleScreen.jsx';
 import { BOSS_ARENAS } from '../data/bossArenas.js';
 import { NATIONS } from '../data/nations.js';
 import { resolveBattleMove } from '../utils/battleEngine.js';
+import * as sound from '../utils/sound.js';
 
 const starters = ['bio-migratory-locust', 'arm-medieval-crossbow', 'ab-mantis-with-emp', 'cor-honeybee-mosquito-squadron', 'cas-white-lion-king'];
 
@@ -40,9 +41,12 @@ describe('バトルの操作', () => {
   });
 
   it('大技の2.4秒の予告は速度変更で短縮されず、ガードは一度だけダメージを半減する', () => {
+    const warning = vi.spyOn(sound, 'playBattleWarning');
+    const impact = vi.spyOn(sound, 'playBattleImpact');
     function damageFromBoss(guard) {
       const { container, unmount } = enter(BOSS_ARENAS[0], false);
       waitForTurn(() => screen.queryByRole('button', { name: 'ガードする' }));
+      expect(warning).toHaveBeenLastCalledWith(BOSS_ARENAS[0].id);
       if (guard) {
         fireEvent.click(screen.getByRole('button', { name: 'ガードする' }));
         expect(screen.getByRole('button', { name: 'ガード中' }).disabled).toBe(true);
@@ -52,7 +56,12 @@ describe('バトルの操作', () => {
       expect(container.querySelector('.battle-warning')).toBeTruthy();
       act(() => vi.advanceTimersByTime(1));
       expect(container.querySelector('.battle-warning')).toBeNull();
-      expect(container.querySelector('.clash-stage').dataset.event).toBe(guard ? 'guard' : 'boss');
+      const stage = container.querySelector('.clash-stage');
+      const kind = guard ? 'guard' : 'boss';
+      expect(stage.dataset.event).toBe(kind);
+      expect(impact).toHaveBeenLastCalledWith(kind, expect.objectContaining({
+        side: 'enemy', bossId: BOSS_ARENAS[0].id, impactMs: parseFloat(stage.style.getPropertyValue('--impact-delay')),
+      }));
       const value = Number(container.querySelector('.clash-amount').textContent);
       unmount();
       return value;
@@ -60,6 +69,22 @@ describe('バトルの操作', () => {
     const damage = damageFromBoss(false);
     expect(damage).toBeGreaterThan(1);
     expect(damageFromBoss(true)).toBe(Math.ceil(damage / 2));
+  });
+
+  it('ボスの予告中も味方の必殺技の演出とガード操作を両立する', () => {
+    const arena = BOSS_ARENAS[3];
+    const boss = arena.team[0];
+    // Keep both teams alive until the second warning and the first full special gauge coincide.
+    const sparringBoss = { ...boss, bossStats: { ...boss.bossStats, hp: 5000, atk: 1 } };
+    const { container } = enter({ ...arena, team: [sparringBoss] }, true);
+    const ready = () => container.querySelector('.battle-unit[data-side="player"][data-ready]');
+    waitForTurn(() => ready() && container.querySelector('.battle-warning'));
+    fireEvent.click(ready());
+    const stage = container.querySelector('.clash-stage');
+    expect(stage.dataset.event).toBe('special');
+    expect(stage.dataset.from).toBe('player');
+    fireEvent.click(screen.getByRole('button', { name: 'ガードする' }));
+    expect(screen.getByRole('button', { name: 'ガード中' }).disabled).toBe(true);
   });
 
   it('複数体への必殺技は実際に減った体力を合計し、倒した相手を数値に反映する', () => {

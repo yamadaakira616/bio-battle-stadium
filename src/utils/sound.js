@@ -14,6 +14,15 @@ function getCtx() {
   if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
   return ctx;
 }
+// Call during a tap so mobile browsers can enable audio before the next turn.
+export function unlockSound() {
+  if (!soundEnabled) return;
+  try {
+    const context = getCtx();
+    if (context.state !== 'running') context.resume().catch(() => {});
+  } catch {}
+}
+
 function tone(freq, type, vol, start, dur) {
   if (!soundEnabled) return;
   try {
@@ -107,7 +116,7 @@ function getWindBuffer(context) {
   return windBuffer;
 }
 
-function playScore(channel, compose) {
+function playScore(channel, compose, travel) {
   channel.stop?.();
   if (!soundEnabled) return () => {};
   let stop;
@@ -116,7 +125,17 @@ function playScore(channel, compose) {
     if (context.state === 'suspended') context.resume().catch(() => {});
     const origin = context.currentTime;
     const bus = context.createGain();
-    bus.connect(context.destination);
+    const pan = travel && context.createStereoPanner?.();
+    if (pan) {
+      // Keep the hit audible in both channels while following the on-screen strike.
+      pan.pan.setValueAtTime(travel.direction * -.5, origin);
+      pan.pan.linearRampToValueAtTime(travel.direction * .32, origin + travel.impact);
+      pan.pan.linearRampToValueAtTime(0, origin + travel.impact + .25);
+      bus.connect(pan);
+      pan.connect(context.destination);
+    } else {
+      bus.connect(context.destination);
+    }
     const voices = new Set();
     let stopped = false;
     stop = () => {
@@ -129,12 +148,13 @@ function playScore(channel, compose) {
     };
     channel.stop = stop;
 
-    function voice(source, output, when, duration, gain, attack) {
+    function voice(source, output, when, duration, gain, attack, hold = 0) {
       const envelope = context.createGain();
       const start = origin + when;
       const end = start + duration;
       envelope.gain.setValueAtTime(.0001, start);
       envelope.gain.exponentialRampToValueAtTime(gain, start + attack);
+      if (hold) envelope.gain.setValueAtTime(gain, start + attack + hold);
       envelope.gain.exponentialRampToValueAtTime(.0001, end);
       output.connect(envelope);
       envelope.connect(bus);
@@ -146,6 +166,7 @@ function playScore(channel, compose) {
         voices.delete(source);
         if (!voices.size) {
           bus.disconnect();
+          if (pan) pan.disconnect();
           if (channel.stop === stop) channel.stop = null;
         }
       };
@@ -153,15 +174,15 @@ function playScore(channel, compose) {
       source.stop(end);
     }
 
-    function note(when, duration, wave, from, to, gain, attack = .012) {
+    function note(when, duration, wave, from, to, gain, attack = .012, hold = 0) {
       const oscillator = context.createOscillator();
       oscillator.type = wave;
       oscillator.frequency.setValueAtTime(from, origin + when);
       oscillator.frequency.exponentialRampToValueAtTime(to, origin + when + duration * .7);
-      voice(oscillator, oscillator, when, duration, gain, attack);
+      voice(oscillator, oscillator, when, duration, gain, attack, hold);
     }
 
-    function wind(when, duration, from, to, gain, attack) {
+    function wind(when, duration, from, to, gain, attack, hold = 0) {
       const source = context.createBufferSource();
       source.buffer = getWindBuffer(context);
       source.loop = true;
@@ -171,7 +192,7 @@ function playScore(channel, compose) {
       filter.frequency.setValueAtTime(from, origin + when);
       filter.frequency.exponentialRampToValueAtTime(to, origin + when + duration);
       source.connect(filter);
-      voice(source, filter, when, duration, gain, attack);
+      voice(source, filter, when, duration, gain, attack, hold);
     }
 
     compose(note, wind);
@@ -224,44 +245,108 @@ export function playGachaReveal(theme = 'normal', stars) {
 }
 
 // ===== バトル音 =====
-// The short sweep leads into the impact. The midrange harmonic keeps the
-// strike audible on a phone speaker even when it cannot reproduce the bass.
-const BATTLE_IMPACTS = {
-  hit(note, wind) {
-    wind(0, .075, 700, 3400, .16, .035);
-    note(.035, .16, 'triangle', 210, 72, .29, .004);
-    wind(.038, .08, 2400, 450, .20, .003);
-    note(.04, .09, 'sine', 470, 245, .115, .004);
+// Times are relative to the start of the matching visual. The descending body
+// and its midrange crack stay together even on a speaker with little bass.
+export const BATTLE_IMPACT_MS = { hit: 80, critical: 120, special: 160, boss: 160, guard: 160 };
+
+function impactBody(note, wind, at, weight) {
+  note(at, .24, 'sine', 178, 51, .30 * weight, .003, .022);
+  note(at + .002, .14, 'triangle', 470, 143, .18 * weight, .002, .012);
+  wind(at, .095, 3200, 610, .25 * weight, .002, .013);
+}
+
+function playStrike(note, wind, at, kind) {
+  switch (kind) {
+    case 'critical':
+      wind(0, .15, 730, 4300, .27, .08);
+      note(at * .55, .065, 'triangle', 510, 1420, .12, .014);
+      impactBody(note, wind, at, 1.06);
+      // Two cuts, then three thin metallic splinters.
+      wind(at + .052, .13, 4200, 1250, .24, .003, .012);
+      for (const [i, hz] of [1510, 2280, 2960].entries()) {
+        note(at + .008 + i * .042, .17, 'sine', hz, hz * .83, .112 - i * .019, .003);
+      }
+      break;
+    case 'special':
+      wind(0, .18, 320, 4100, .28, .114);
+      for (const [i, hz] of [196, 294, 494].entries()) {
+        note(i * at * .26, .12, 'triangle', hz, 3 * hz, .105, .027);
+      }
+      impactBody(note, wind, at, 1.1);
+      wind(at + .025, .23, 2700, 520, .24, .014, .036);
+      for (const [i, hz] of [740, 988, 1480].entries()) {
+        note(at + .022 + i * .055, .25, 'sine', hz * 1.04, hz, .105 - i * .012, .005, .019);
+      }
+      break;
+    case 'guard':
+      wind(0, .15, 700, 2800, .185, .092);
+      // Inharmonic, ringing plates followed by a rising confirmation.
+      note(at, .18, 'triangle', 315, 136, .22, .003, .014);
+      wind(at, .085, 3600, 1100, .24, .002);
+      for (const [hz, gain] of [[690, .18], [1021, .10], [1724, .063]]) {
+        note(at + .006, .26, 'sine', hz * 1.03, hz, gain, .003, .012);
+      }
+      note(at + .135, .21, 'sine', 932, 1244, .105, .012, .018);
+      break;
+    default:
+      wind(0, .10, 540, 3600, .24, .048);
+      impactBody(note, wind, at, .83);
+      wind(at + .028, .075, 1120, 540, .14, .004);
+  }
+}
+
+// Each boss has a recognizable entrance sound and its own impact material.
+const BOSS_SOUNDS = {
+  'boss-gyro-nautilus': {
+    alarm: 247,
+    strike(note, wind, at) {
+      for (const beat of [0, .38, .70]) {
+        wind(at * beat, .067, 630, 2050, .21, .018);
+      }
+      note(0, .165, 'sawtooth', 75, 228, .13, .095, .012);
+      impactBody(note, wind, at, 1.12);
+      for (const [i, hz] of [480, 345, 215].entries()) {
+        note(at + .046 + i * .06, .13, 'triangle', hz, hz * .51, .14, .003, .01);
+      }
+    },
   },
-  critical(note, wind) {
-    wind(0, .105, 1100, 3700, .22, .045);
-    note(.042, .22, 'triangle', 240, 52, .32, .004);
-    wind(.043, .13, 4200, 500, .22, .003);
-    note(.045, .17, 'sine', 1330, 1030, .13, .003);
-    note(.12, .23, 'sine', 1750, 1600, .09);
+  'boss-prism-orca': {
+    alarm: 370,
+    strike(note, wind, at) {
+      wind(0, .21, 290, 2800, .37, .12);
+      note(0, .16, 'sine', 720, 320, .14, .082);
+      impactBody(note, wind, at, .93);
+      wind(at, .35, 3400, 340, .37, .008, .06);
+      for (const [i, hz] of [520, 810, 660, 1080].entries()) {
+        note(at + .05 + i * .042, .15, 'sine', hz, hz * 1.65, .115, .009);
+      }
+    },
   },
-  special(note, wind) {
-    note(0, .14, 'triangle', 245, 755, .15, .035);
-    wind(.015, .13, 450, 3400, .18, .065);
-    note(.095, .26, 'triangle', 228, 82, .29, .004);
-    wind(.10, .20, 2900, 540, .23, .005);
-    note(.115, .22, 'sine', 554, 661, .11);
-    note(.18, .25, 'sine', 831, 988, .085);
+  'boss-geo-mammoth': {
+    alarm: 196,
+    strike(note, wind, at) {
+      note(0, .145, 'triangle', 108, 68, .205, .016, .027);
+      wind(at * .52, .11, 300, 1100, .20, .033);
+      impactBody(note, wind, at, 1.12);
+      note(at + .105, .23, 'triangle', 158, 54, .26, .005, .031);
+      for (const [i, hz] of [1320, 770, 510, 360].entries()) {
+        wind(at + .04 + i * .046, .109, hz, hz * .55, .20, .004, .014);
+      }
+    },
   },
-  boss(note, wind) {
-    note(0, .16, 'sawtooth', 95, 158, .10, .035);
-    wind(0, .19, 230, 1600, .22, .09);
-    note(.095, .34, 'triangle', 190, 52, .32, .004);
-    wind(.10, .30, 2350, 260, .28, .005);
-    note(.105, .22, 'sine', 415, 114, .15, .004);
-    note(.24, .27, 'triangle', 115, 60, .16, .006);
-  },
-  guard(note, wind) {
-    wind(0, .055, 2400, 950, .16, .004);
-    note(0, .13, 'triangle', 225, 107, .21, .003);
-    note(.008, .24, 'sine', 785, 773, .16, .003);
-    note(.012, .18, 'sine', 1215, 1170, .08, .004);
-    note(.105, .23, 'sine', 990, 1047, .09);
+  'boss-raijin-hornet': {
+    alarm: 494,
+    strike(note, wind, at) {
+      for (const [i, hz] of [460, 690, 1110].entries()) {
+        note(i * at * .30, .054, 'sawtooth', hz, hz * 2.3, .11, .005);
+      }
+      impactBody(note, wind, at, 1.04);
+      for (const [i, hz] of [2350, 1520, 1940].entries()) {
+        const beat = at + .013 + i * .062;
+        wind(beat, .085, 5400, 930, .24, .002, .009);
+        note(beat, .084, 'sawtooth', hz, hz * .28, .105, .002);
+      }
+    },
   },
 };
 
@@ -270,17 +355,34 @@ export function stopBattleSound() {
   warningChannel.stop?.();
 }
 
-export function playBattleImpact(kind = 'hit') {
+export function playBattleImpact(kind = 'hit', { bossId, side, knockout, impactMs = BATTLE_IMPACT_MS[kind] ?? 80 } = {}) {
   if (kind === 'guard' || kind === 'boss') warningChannel.stop?.();
-  return playScore(battleChannel, BATTLE_IMPACTS[kind] ?? BATTLE_IMPACTS.hit);
+  const at = Math.max(0, Math.min(400, impactMs)) / 1000;
+  const direction = side === 'enemy' ? -1 : 1;
+  return playScore(battleChannel, (note, wind) => {
+    if (kind === 'boss') {
+      const bossSound = BOSS_SOUNDS[bossId] ?? BOSS_SOUNDS['boss-gyro-nautilus'];
+      bossSound.strike(note, wind, at);
+    } else {
+      playStrike(note, wind, at, kind);
+    }
+    if (knockout) {
+      // Second ring, after the hit, marks the knockout even at 3× speed.
+      wind(at + .108, .18, 2300, 300, .24, .006, .014);
+      note(at + .115, .235, 'triangle', 275, 64, .21, .005, .021);
+      note(at + .175, .20, 'sine', 680, 315, .135, .006, .018);
+    }
+  }, { direction, impact: at });
 }
 
-export function playBattleWarning() {
-  return playScore(warningChannel, (note) => {
-    // Two rising pulses, separated by a breath, announce the guard window.
+export function playBattleWarning(bossId) {
+  const root = BOSS_SOUNDS[bossId]?.alarm ?? 294;
+  return playScore(warningChannel, (note, wind) => {
+    // A shared warning rhythm remains recognizable across the four boss voices.
+    wind(0, .30, 340, 1430, .15, .16);
     for (const beat of [0, .19]) {
-      note(beat, .12, 'triangle', 294, 415, .16, .014);
-      note(beat + .009, .115, 'sine', 588, 830, .075);
+      note(beat, .155, 'triangle', root, root * 1.42, .17, .012, .022);
+      note(beat + .012, .135, 'sine', root * 2, root * 2.84, .083, .011);
     }
   });
 }
